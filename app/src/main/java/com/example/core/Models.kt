@@ -373,6 +373,8 @@ data class EngineSnapshot(
     val soloLiveActiveCount: Int = 0,
     val confluence: DualEngineComparison = DualEngineComparison(),
     val simpleVerdict: SimpleSignalCardState = SimpleSignalCardState(),
+    val metaEdge: AurumMetaSignal = AurumMetaSignal(),
+    val syncAudit: ApkSyncAudit = ApkSyncAudit(),
     val basisOffsetUsd: Double = 0.0,
     val basisAnomalySkipped: Boolean = false,
     val basisRawOffsetUsd: Double = 0.0,

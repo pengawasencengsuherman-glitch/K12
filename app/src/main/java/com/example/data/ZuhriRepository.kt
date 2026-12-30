@@ -1454,7 +1454,34 @@ class ZuhriRepository(
                 stableBarsSinceCooldown = stableBarsAfterCooldown,
                 lastUpdatedMs = nowMs
             )
-            val updated = updatedPre.copy(simpleVerdict = BasisCalibrator.buildSimpleVerdict(updatedPre, config))
+            val metaEdge = com.example.core.AurumMetaEdgeEngine.evaluate(
+                candlesH1 = closedH1,
+                quote = effectiveQuote,
+                session = session,
+                globalSafety = globalSafety,
+                spreadUsd = effectiveSpread,
+                slippageUsd = config.slippageBufferUsd,
+                commissionPerOzUsd = config.commissionRtPerLot / config.contractSizeOz.coerceAtLeast(1.0),
+                dailySwapUsdPerOz = if (config.isSwapFree) 0.0 else config.dailySwapUsdPerOz,
+                tournamentSignals = tournamentSignals,
+                orthogonalV2Signals = v2Signals,
+                academicV3Signals = v3Signals,
+                h1CoreVerdict = h1CoreVerdict,
+                baseRiskPct = config.baseRiskPct,
+                sampleTradesCount = soloClosedTotal,
+                isPaxgFailover = effectiveQuote?.source == com.example.core.FeedSource.BINANCE_PAXG
+            )
+            val withMetaDraft = updatedPre.copy(metaEdge = metaEdge)
+            val withMeta = withMetaDraft.copy(
+                simpleVerdict = BasisCalibrator.buildSimpleVerdict(withMetaDraft, config)
+            )
+            val syncAudit = com.example.core.ApkSyncAuditEngine.verify(
+                snapshot = withMeta,
+                config = config,
+                adaptiveMultipliers = AdaptiveWeightTracker.multipliers(blendedWeightStats),
+                nowMs = nowMs
+            )
+            val updated = withMeta.copy(syncAudit = syncAudit)
             _snapshot.value = updated
 
             // Real-time +1.0R BE / TP1 / SL milestone alert (fresh quote only; respects Quiet Hours for voice!)

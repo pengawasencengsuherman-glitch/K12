@@ -57,6 +57,7 @@ import com.example.core.StressTier
 import com.example.core.SystemState
 import com.example.core.TradingSignal
 import com.example.core.ZfCoreEngine
+import com.example.ui.components.AurumMetaCockpitCard
 import com.example.ui.components.H1CoreVerdictCard
 import com.example.ui.components.LiveCandlestickChart
 import com.example.ui.components.MetricCell
@@ -220,6 +221,15 @@ fun LiveScreen(
                 useMt5Price = useMt5Price,
                 activePriceOffset = activePriceOffset,
                 onTogglePriceMode = { useMt5Price = !useMt5Price }
+            )
+        }
+
+        // 1.1 AURA-XAU Meta-Edge 4-Axis Institutional Cockpit
+        item {
+            AurumMetaCockpitCard(
+                meta = snapshot.metaEdge,
+                brokerPriceOffsetUsd = activePriceOffset,
+                compactMode = true
             )
         }
 

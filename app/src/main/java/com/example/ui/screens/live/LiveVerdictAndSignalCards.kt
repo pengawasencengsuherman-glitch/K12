@@ -805,7 +805,7 @@ fun SimpleVerdictCard(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GuideStepRow("1", "Lihat Judul Utama", "11/11–8/11 = Konfluensi tinggi lintas 7 keluarga strategi. 7–5/11 = Konfluensi kuat. 4–2/11 = Searah (redaman 0.75× bila 1 keluarga saja). 1 = setengah lot. TUNGGU / KONFLIK = jangan entry.")
+                    GuideStepRow("1", "Lihat Judul Utama", "11/11–8/11 = Konfluensi tinggi lintas 6 keluarga strategi. 7–5/11 = Konfluensi kuat. 4–2/11 = Searah (redaman 0.75× bila 1 keluarga saja). 1 = setengah lot. TUNGGU / KONFLIK = jangan entry.")
                     GuideStepRow("2", "Pasang 3 Angka Wajib", "Salin ENTRY, SL WAJIB, dan TP1. Saat TP1 tercapai, ambil 50% profit lalu geser SL ke BE (modal aman).")
                     GuideStepRow("3", "Patuhi LOT & Kalibrasi", "Pakai angka LOT agar risiko tetap terkendali. Harga candle sudah dikalibrasi otomatis ke Spot (${if (kotlin.math.abs(basisOffsetUsd) > 0.05) String.format(Locale.US, "%+.2f", basisOffsetUsd) else "$0.00"}).")
                 }

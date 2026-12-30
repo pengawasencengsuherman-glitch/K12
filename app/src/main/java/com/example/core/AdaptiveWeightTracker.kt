@@ -84,17 +84,41 @@ object AdaptiveWeightTracker {
         } else {
             val w = soloWeight.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.60
             EnginePerfStat(
-                wins = c.wins + Math.round(s.wins * w).toInt(),
-                losses = c.losses + Math.round(s.losses * w).toInt(),
-                breakevens = c.breakevens + Math.round(s.breakevens * w).toInt(),
+                wins = (c.wins + Math.round(s.wins.coerceAtLeast(0) * w).toInt()).coerceAtLeast(0),
+                losses = (c.losses + Math.round(s.losses.coerceAtLeast(0) * w).toInt()).coerceAtLeast(0),
+                breakevens = (c.breakevens + Math.round(s.breakevens.coerceAtLeast(0) * w).toInt()).coerceAtLeast(0),
                 netR = (if (c.netR.isFinite()) c.netR else 0.0) + (if (s.netR.isFinite()) s.netR * w else 0.0)
             )
         }
     }
 
+    @Immutable
+    data class CalibrationHealth(
+        val calibratedCount: Int,
+        val totalEngines: Int,
+        val avgMultiplier: Double,
+        val bestEngineId: String?,
+        val worstEngineId: String?
+    )
+
+    fun calibrationHealth(stats: Map<String, EnginePerfStat>): CalibrationHealth {
+        val mults = multipliers(stats)
+        val calibrated = ENGINE_IDS.filter { (stats[it]?.totalDecisive ?: 0) >= 3 }
+        val avg = if (mults.isNotEmpty()) mults.values.average() else 1.0
+        val best = calibrated.maxByOrNull { mults[it] ?: 1.0 }
+        val worst = calibrated.minByOrNull { mults[it] ?: 1.0 }
+        return CalibrationHealth(
+            calibratedCount = calibrated.size,
+            totalEngines = ENGINE_IDS.size,
+            avgMultiplier = if (avg.isFinite()) avg else 1.0,
+            bestEngineId = best,
+            worstEngineId = worst
+        )
+    }
+
     fun formatSummary(stats: Map<String, EnginePerfStat>): String {
-        val totalAny = stats.values.any { it.totalDecisive >= 3 }
-        if (!totalAny) {
+        val health = calibrationHealth(stats)
+        if (health.calibratedCount == 0) {
             return "Bobot adaptif: 1.00× netral (kalibrasi aktif setelah ≥3 shadow/mesin)."
         }
         return ENGINE_IDS.joinToString(" · ") { id ->

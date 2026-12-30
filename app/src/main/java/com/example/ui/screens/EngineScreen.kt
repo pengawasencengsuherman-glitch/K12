@@ -44,6 +44,8 @@ import com.example.core.EngineSnapshot
 import com.example.core.TournamentReport
 import com.example.core.TournamentTimeframe
 import com.example.core.ZfCoreEngine
+import com.example.ui.components.ApkSyncAuditCard
+import com.example.ui.components.AurumMetaCockpitCard
 import com.example.ui.components.H1CoreVerdictCard
 import com.example.ui.components.MetricCell
 import com.example.ui.components.SectionHeader
@@ -154,6 +156,15 @@ fun EngineScreen(
 
             when (activeSubTab) {
                 EngineSubTab.CORE4 -> {
+                    item {
+                        ApkSyncAuditCard(audit = snapshot.syncAudit)
+                    }
+                    item {
+                        AurumMetaCockpitCard(
+                            meta = snapshot.metaEdge,
+                            brokerPriceOffsetUsd = brokerPriceOffsetUsd
+                        )
+                    }
                     item {
                         H1CoreVerdictCard(
                             verdict = snapshot.h1CoreVerdict,

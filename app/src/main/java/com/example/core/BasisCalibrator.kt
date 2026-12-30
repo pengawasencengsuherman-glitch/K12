@@ -34,7 +34,7 @@ enum class SimpleActionVerdict(val headline: String, val badge: String) {
 @Immutable
 data class SimpleSignalCardState(
     val verdict: SimpleActionVerdict = SimpleActionVerdict.WAIT,
-    val oneLineReason: String = "Menunggu data live dan konfirmasi 11 mesin independen (7 keluarga).",
+    val oneLineReason: String = "Menunggu data live dan konfirmasi 11 mesin independen (6 keluarga).",
     val entryPrice: Double? = null,
     val stopLoss: Double? = null,
     val takeProfit: Double? = null,

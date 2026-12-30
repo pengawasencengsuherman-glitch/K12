@@ -459,7 +459,7 @@ private fun TerminalTopBar(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (serviceEnabled) "v${BuildConfig.VERSION_NAME} · 24/5 · CORE-4 H1 · RISET 17 BT" else "v${BuildConfig.VERSION_NAME} · MODE UI · CORE-4 H1 · RISET 17 BT",
+                    text = if (serviceEnabled) "v${BuildConfig.VERSION_NAME} · 24/5 · 11 ORT · 21 BT · META" else "v${BuildConfig.VERSION_NAME} · UI · 11 ORT · 21 BT · META",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkSecondary
                 )

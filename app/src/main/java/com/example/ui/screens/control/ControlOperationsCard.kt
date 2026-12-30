@@ -94,7 +94,7 @@ fun ControlOperationsCard(
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
             title = "Notifikasi Sinyal Prioritas Tinggi",
-            subtitle = "Getar & bunyi saat Playbook A–D terverifikasi atau Mode Dingin aktif.",
+            subtitle = "Getar & bunyi saat Core-4 H1, Meta-Edge, atau Mode Dingin aktif.",
             checked = config.notifyOnSignal,
             testTag = "notif_toggle_switch",
             onCheckedChange = { enabled -> onUpdateConfig { it.copy(notifyOnSignal = enabled) } }
@@ -102,7 +102,7 @@ fun ControlOperationsCard(
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
             title = "Notifikasi Khusus Konfluensi ${config.minConfluenceAlerts}/11 – 11/11",
-            subtitle = "Pola getar khusus saat minimal ${config.minConfluenceAlerts} dari 11 mesin live (7 keluarga strategi) searah.",
+            subtitle = "Pola getar khusus saat minimal ${config.minConfluenceAlerts} dari 11 mesin live (6 keluarga strategi) searah.",
             checked = config.notifyOnConfluence,
             testTag = "confluence_notif_toggle_switch",
             onCheckedChange = { enabled -> onUpdateConfig { it.copy(notifyOnConfluence = enabled) } }
@@ -117,8 +117,8 @@ fun ControlOperationsCard(
         )
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
-            title = "Senyapkan Alert M15 V1 (Shadow / Riset)",
-            subtitle = "Tahan notifikasi & suara dari mesin M15 V1 (PF 2023–2025: 0.77–0.87). Pantauan shadow di layar tetap berjalan.",
+            title = "Senyapkan Alert Riset / Legacy M15",
+            subtitle = "Mesin lama M15 V1 sudah dihapus. Pertahankan aktif untuk memastikan hanya mesin baru & H1 Core yang bersuara.",
             checked = config.muteM15V1Alerts,
             testTag = "mute_m15_v1_toggle_switch",
             onCheckedChange = { enabled -> onUpdateConfig { it.copy(muteM15V1Alerts = enabled) } }

@@ -129,7 +129,7 @@ fun UnifiedGuideContent(
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    StatusPill("v4.7", BullionGold, GoldContainer)
+                    StatusPill("v${com.example.BuildConfig.VERSION_NAME}", BullionGold, GoldContainer)
                 }
                 Text(
                     text = "Core-4 H1 · 11 Ortogonal · 21 Evaluasi BT · 6 Model · 7 Taktik · Audit & Lab",

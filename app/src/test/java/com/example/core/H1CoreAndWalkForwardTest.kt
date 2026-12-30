@@ -239,7 +239,7 @@ class H1CoreAndWalkForwardTest {
 
     @Test
     fun versionCodeAndVersionNameMatchFrozenContract() {
-        assertEquals("4.7", com.example.BuildConfig.VERSION_NAME)
-        assertEquals(17, com.example.BuildConfig.VERSION_CODE)
+        assertEquals("4.8", com.example.BuildConfig.VERSION_NAME)
+        assertEquals(18, com.example.BuildConfig.VERSION_CODE)
     }
 }

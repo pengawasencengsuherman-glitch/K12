@@ -598,18 +598,31 @@ internal fun safeRtCost(spreadUsd: Double, slippageUsd: Double, commissionPerOzU
 
 internal fun priorReturnSigma(valid: List<Candle>, endIdx: Int, window: Int): Double {
     val start = max(1, endIdx - window + 1)
-    var sumSq = 0.0
-    var count = 0
+    val rets = ArrayList<Double>(window)
     for (i in start..endIdx) {
         val dtMs = valid[i].timestampMs - valid[i - 1].timestampMs
-        if (dtMs > 4L * 3_600_000L) continue
+        if (dtMs > 4L * 3_600_000L || dtMs <= 0L) continue
+        if (valid[i].close <= 0.0 || valid[i - 1].close <= 0.0) continue
         val r = ln(valid[i].close / valid[i - 1].close)
-        if (r.isFinite()) {
-            sumSq += r * r
-            count++
-        }
+        if (r.isFinite()) rets.add(r)
     }
-    return sqrt(max(sumSq / count.coerceAtLeast(1), 1e-9))
+    if (rets.isEmpty()) return sqrt(1e-6)
+    if (rets.size < 5) {
+        val rms = rets.sumOf { it * it } / rets.size.toDouble()
+        return sqrt(max(rms, 1e-9))
+    }
+    // MAD-winsorize extreme news/spike candles at ±3.5σ so stops stay calibrated
+    val sorted = rets.sorted()
+    val med = if (sorted.size % 2 == 1) sorted[sorted.size / 2] else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) * 0.5
+    val absDevs = rets.map { abs(it - med) }.sorted()
+    val mad = (if (absDevs.size % 2 == 1) absDevs[absDevs.size / 2] else (absDevs[absDevs.size / 2 - 1] + absDevs[absDevs.size / 2]) * 0.5) * 1.4826
+    val cap = max(mad * 3.5, 0.0005)
+    var sumSq = 0.0
+    for (r in rets) {
+        val w = r.coerceIn(med - cap, med + cap)
+        sumSq += w * w
+    }
+    return sqrt(max(sumSq / rets.size.toDouble(), 1e-9))
 }
 
 internal fun emptyChallenger(id: String, name: String, fam: String, reason: String, rationale: String) =
@@ -636,14 +649,18 @@ internal fun buildChallengerSignal(
     waitRationale: String
 ): ChallengerSignal {
     val entry = candle.close
+    val safeCost = if (rtCost.isFinite() && rtCost >= 0.0) rtCost else 0.52
+    if (!entry.isFinite() || entry <= 0.0 || !slDist.isFinite() || slDist <= 0.0) {
+        return emptyChallenger(engineId, engineName, familyTag, "INVALID_DATA", "Harga atau jarak SL tidak valid.")
+    }
     val tp1Dist = slDist * tp1Rr
     val tp2Dist = slDist * tp2Rr
     val isBuy = direction == ApexDirection.BUY
     val sl = if (direction == ApexDirection.NEUTRAL) 0.0 else if (isBuy) entry - slDist else entry + slDist
     val tp1 = if (direction == ApexDirection.NEUTRAL) 0.0 else if (isBuy) entry + tp1Dist else entry - tp1Dist
     val tp2 = if (direction == ApexDirection.NEUTRAL) 0.0 else if (isBuy) entry + tp2Dist else entry - tp2Dist
-    val netRr = if (slDist + rtCost > 1e-12) ((tp1Dist - rtCost) / (slDist + rtCost)).coerceAtLeast(0.0) else 0.0
-    val actionable = direction != ApexDirection.NEUTRAL && netRr >= minNetRr
+    val netRr = if (slDist + safeCost > 1e-12) ((tp1Dist - safeCost) / (slDist + safeCost)).coerceAtLeast(0.0) else 0.0
+    val actionable = direction != ApexDirection.NEUTRAL && netRr >= minNetRr && sl > 0.0 && tp1 > 0.0
     val finalGate = when {
         direction == ApexDirection.NEUTRAL -> failGateReason
         netRr < minNetRr -> "COST_GATE"

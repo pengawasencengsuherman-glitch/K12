@@ -127,7 +127,7 @@ internal fun LiveReadinessChecklistCard(context: Context) {
         modifier = Modifier.testTag("live_readiness_checklist_card")
     ) {
         SectionHeader(
-            title = "Checklist Kesiapan Live (v4.7)",
+            title = "Checklist Kesiapan Live (v${com.example.BuildConfig.VERSION_NAME})",
             badge = statusBadge,
             badgeColor = statusColor
         )

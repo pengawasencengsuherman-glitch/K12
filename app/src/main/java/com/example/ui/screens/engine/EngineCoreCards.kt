@@ -249,7 +249,7 @@ internal fun RegimeMatrixCard(snapshot: EngineSnapshot) {
             RegimeMatrixCell(
                 title = "TRENDING",
                 cond = "ADX≥25 · ER≥0.35",
-                sub = "Playbook A & D",
+                sub = "Momentum & Breakout",
                 isActive = snapshot.regime == MarketRegime.TRENDING,
                 color = regimeColor(MarketRegime.TRENDING),
                 modifier = Modifier.weight(1f)
@@ -260,7 +260,7 @@ internal fun RegimeMatrixCard(snapshot: EngineSnapshot) {
             RegimeMatrixCell(
                 title = "RANGING",
                 cond = "ADX<20 · ER≤0.25",
-                sub = "Playbook B & C",
+                sub = "Mean Rev & Cycle",
                 isActive = snapshot.regime == MarketRegime.RANGING,
                 color = regimeColor(MarketRegime.RANGING),
                 modifier = Modifier.weight(1f)
@@ -268,7 +268,7 @@ internal fun RegimeMatrixCard(snapshot: EngineSnapshot) {
             RegimeMatrixCell(
                 title = "EARLY EXP.",
                 cond = "ADX<25 · ER≥0.35",
-                sub = "Playbook D (50%)",
+                sub = "Breakout Awal (50%)",
                 isActive = snapshot.regime == MarketRegime.EARLY_EXPANSION,
                 color = regimeColor(MarketRegime.EARLY_EXPANSION),
                 modifier = Modifier.weight(1f)
