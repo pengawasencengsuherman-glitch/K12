@@ -150,15 +150,15 @@ class CalibrationV42Test {
     fun adaptiveWeightTracker_bayesianShrinkageDampensSmallSampleNoise() {
         var small = AdaptiveWeightTracker.emptyMap()
         repeat(3) {
-            small = AdaptiveWeightTracker.recordOutcome(small, setOf("SPECTRA"), realizedR = 1.5)
+            small = AdaptiveWeightTracker.recordOutcome(small, setOf("THEILS"), realizedR = 1.5)
         }
-        val smallMult = AdaptiveWeightTracker.multipliers(small)["SPECTRA"]!!
+        val smallMult = AdaptiveWeightTracker.multipliers(small)["THEILS"]!!
 
         var large = AdaptiveWeightTracker.emptyMap()
         repeat(18) {
-            large = AdaptiveWeightTracker.recordOutcome(large, setOf("SPECTRA"), realizedR = 1.5)
+            large = AdaptiveWeightTracker.recordOutcome(large, setOf("THEILS"), realizedR = 1.5)
         }
-        val largeMult = AdaptiveWeightTracker.multipliers(large)["SPECTRA"]!!
+        val largeMult = AdaptiveWeightTracker.multipliers(large)["THEILS"]!!
 
         assertTrue("3 wins should modestly boost > 1.0", smallMult > 1.0)
         assertTrue("3 wins should stay restrained (< 1.25)", smallMult < 1.25)

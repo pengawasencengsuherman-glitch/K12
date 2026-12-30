@@ -39,7 +39,7 @@ object CusumSprtEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
         }
@@ -57,7 +57,7 @@ object CusumSprtEngine {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle kosong.")
         }
         val end = min(index, candles.lastIndex)
-        val valid = candles.subList(0, end + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, end + 1))
         if (valid.isEmpty()) {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
         }
@@ -91,15 +91,25 @@ object CusumSprtEngine {
         // Causal Yang-Zhang OHLC volatility on window ending at idx
         val yzSigma = computeYangZhangSigma(valid, idx, YZ_WINDOW)
 
-        // Run Page's bidirectional CUSUM strictly across recent causal window
+        // Run Page's bidirectional CUSUM strictly across recent causal window using prior causal sigma (skipping weekend gaps)
         val start = max(1, idx - CUSUM_LOOKBACK + 1)
+        val priorSigmas = DoubleArray(idx - start + 1) { k ->
+            val i = start + k
+            computeYangZhangSigma(valid, i - 1, YZ_WINDOW)
+        }
         var sPos = 0.0
         var sNeg = 0.0
         var peakPos = 0.0
         var peakNeg = 0.0
         for (i in start..idx) {
-            // Strictly prior sigma to avoid self-inclusion bias
-            val sigmaPrior = computeYangZhangSigma(valid, i - 1, YZ_WINDOW)
+            val dtMs = valid[i].timestampMs - valid[i - 1].timestampMs
+            // Reset drift accumulation cleanly across weekend/holiday closures (>6h)
+            if (dtMs > 6L * 3_600_000L) {
+                sPos *= 0.25
+                sNeg *= 0.25
+                continue
+            }
+            val sigmaPrior = priorSigmas[i - start].coerceAtLeast(1e-6)
             val r = ln(valid[i].close / valid[i - 1].close)
             val z = (r / sigmaPrior).coerceIn(-5.0, 5.0)
             sPos = max(0.0, sPos + z - ALLOWANCE_K)

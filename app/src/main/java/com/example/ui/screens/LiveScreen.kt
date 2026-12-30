@@ -363,7 +363,7 @@ fun LiveScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Monitor shadow 11 mesin & 17 evaluasi riset V1/V2/V3 ada di tab Engine.",
+                            text = "Monitor 11 mesin ortogonal & 21 evaluasi riset V2/V3/Ortogonal ada di tab Engine.",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSecondary,
                             maxLines = 1,

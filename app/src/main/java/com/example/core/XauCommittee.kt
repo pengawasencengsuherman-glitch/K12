@@ -52,10 +52,28 @@ data class BacktestHypothesisRecord(
 )
 
 /**
- * XAUUSD-focused adaptation of Vibe-Trading's Desk Team, Evidence Grounding Gate,
- * and Hypothesis Registry patterns — 100% deterministic Kotlin, zero server/API required.
+ * XAUUSD-focused Desk Committee grounded solely on the new orthogonal, V2 H1, and V3 H1 engines.
+ * 100% deterministic Kotlin, zero server/API required.
  */
 object XauCommittee {
+
+    private val SEQ_TREND_IDS = setOf(
+        BocpdHawkesEngine.ENGINE_ID,
+        CusumSprtEngine.ENGINE_ID,
+        TheilSenEngine.ENGINE_ID
+    )
+    private val FRACTAL_SPEC_IDS = setOf(
+        DfaOuEngine.ENGINE_ID,
+        VarianceRatioEngine.ENGINE_ID,
+        GoertzelCycleEngine.ENGINE_ID,
+        PermEntropyEngine.ENGINE_ID
+    )
+    private val STATE_MICRO_IDS = setOf(
+        HmmFilterEngine.ENGINE_ID,
+        MarkovChainEngine.ENGINE_ID,
+        EvtGpdEngine.ENGINE_ID,
+        VpinKyleEngine.ENGINE_ID
+    )
 
     fun buildEvidenceStamp(snapshot: EngineSnapshot): String {
         val quote = snapshot.quote
@@ -75,62 +93,58 @@ object XauCommittee {
         val v2StatActive = snapshot.orthogonalV2Signals.filter {
             it.isActionable && it.engineName == OrthogonalQuantEngines.NAME_ENTROPY_K
         }
-        val v2MacroActive = snapshot.orthogonalV2Signals.filter {
+        val v2ChronoActive = snapshot.orthogonalV2Signals.filter {
             it.isActionable && it.engineName == OrthogonalQuantEngines.NAME_CHRONO_F
         }
-        val stratV2Votes = v2StructActive.filter { it.engineName == OrthogonalQuantEngines.NAME_STRAT_X }.map { it.direction.name }
-        val pulseV2Votes = v2StructActive.filter { it.engineName == OrthogonalQuantEngines.NAME_PULSE_V }.map { it.direction.name }
-        val entropyV2Votes = v2StatActive.map { it.direction.name }
-        val chronoV2Votes = v2MacroActive.map { it.direction.name }
+        val v3Active = snapshot.academicV3Signals.filter { it.isActionable }
 
-        val structVotes = buildList {
-            snapshot.apexSignal?.takeIf { it.isActionable }?.direction?.name?.let { add(it) }
-            addAll(mergeVariantVotes(snapshot.stratSignal?.takeIf { it.isActionable }?.direction?.name, stratV2Votes))
-            addAll(mergeVariantVotes(snapshot.pulseSignal?.takeIf { it.isActionable }?.direction?.name, pulseV2Votes))
-            snapshot.emaAdxSignal?.takeIf { it.isActionable && it.stateLabel != "STANDBY" }?.direction?.name?.let { add(it) }
+        val seqTrendVotes = buildList {
+            snapshot.tournamentSignals
+                .filter { it.isActionable && it.engineId in SEQ_TREND_IDS }
+                .forEach { add(it.direction.name) }
+            v2StructActive.forEach { add(it.direction.name) }
         }
-        val statVotes = buildList {
-            snapshot.activeSignal?.direction?.name?.let { add(it) }
-            snapshot.spectraSignal?.takeIf { it.isActionable }?.direction?.name?.let { add(it) }
-            snapshot.vortexSignal?.takeIf { it.isActionable }?.direction?.name?.let { add(it) }
-            addAll(mergeVariantVotes(snapshot.entropySignal?.takeIf { it.isActionable && it.regimeMode != "STANDBY" }?.direction?.name, entropyV2Votes))
+        val fractalSpecVotes = buildList {
+            snapshot.tournamentSignals
+                .filter { it.isActionable && it.engineId in FRACTAL_SPEC_IDS }
+                .forEach { add(it.direction.name) }
+            v2StatActive.forEach { add(it.direction.name) }
+            v3Active.forEach { add(it.direction.name) }
         }
-        val macroVotes = buildList {
-            snapshot.macroSignal?.takeIf {
-                it.isActionable && !it.isMacroStale
-            }?.direction?.name?.let { add(it) }
-            snapshot.relValSignal?.takeIf {
-                it.isActionable && it.onlineInputs >= 2 && !it.isMacroStale
-            }?.direction?.name?.let { add(it) }
-            addAll(mergeVariantVotes(snapshot.chronoSignal?.takeIf { it.isActionable && it.isPrimeWindow }?.direction?.name, chronoV2Votes))
+        val stateMicroVotes = buildList {
+            snapshot.tournamentSignals
+                .filter { it.isActionable && it.engineId in STATE_MICRO_IDS }
+                .forEach { add(it.direction.name) }
+            v2ChronoActive.forEach { add(it.direction.name) }
         }
 
-        val structSeat = buildDirectionalSeat(
-            id = "STRUCT",
-            title = "Desk Struktur & Tren",
+        val seqSeat = buildDirectionalSeat(
+            id = "SEQ_TREND",
+            title = "Desk Sekuensial & Tren",
             enginesLabel = buildString {
-                append("APEX-Q · STRAT-X · PULSE-V · EMAX-17")
+                append("BOCPD-H · CUSUM-SPRT · THEIL-S")
                 if (v2StructActive.isNotEmpty()) append(" + H1 V2")
             },
-            votes = structVotes
+            votes = seqTrendVotes
         )
         val statSeat = buildDirectionalSeat(
-            id = "STAT",
-            title = "Desk Statistik & Mikro",
+            id = "FRACTAL_SPEC",
+            title = "Desk Fraktal & Spektral",
             enginesLabel = buildString {
-                append("ZF-Core · SPECTRA-Z · VORTEX-M · ENTROPY-K")
-                if (v2StatActive.isNotEmpty()) append(" + H1 V2")
+                append("DFA-OU · VAR-VR · GOERTZEL-P · PERM-E")
+                if (v2StatActive.isNotEmpty()) append(" + V2")
+                if (v3Active.isNotEmpty()) append(" + V3")
             },
-            votes = statVotes
+            votes = fractalSpecVotes
         )
-        val macroSeat = buildDirectionalSeat(
-            id = "MACRO",
-            title = "Desk Makro & Sesi",
+        val microSeat = buildDirectionalSeat(
+            id = "STATE_MICRO",
+            title = "Desk State & Mikrostruktur",
             enginesLabel = buildString {
-                append("MACRO-X · RELVAL-G · CHRONO-F")
-                if (v2MacroActive.isNotEmpty()) append(" + H1 V2")
+                append("HMM-3 · MARKOV-T · EVT-GPD · VPIN-K")
+                if (v2ChronoActive.isNotEmpty()) append(" + H1 V2")
             },
-            votes = macroVotes
+            votes = stateMicroVotes
         )
 
         val riskBlocked = !snapshot.globalSafety.isSafeForConfluenceAlert
@@ -148,7 +162,7 @@ object XauCommittee {
             }
         )
 
-        val directionalSeats = listOf(structSeat, statSeat, macroSeat)
+        val directionalSeats = listOf(seqSeat, statSeat, microSeat)
         val buySeats = directionalSeats.count { it.vote == DeskVote.BUY }
         val sellSeats = directionalSeats.count { it.vote == DeskVote.SELL }
         val conflictSeats = directionalSeats.count { it.vote == DeskVote.CONFLICT }
@@ -158,34 +172,23 @@ object XauCommittee {
             conflictSeats > 0 || (buySeats > 0 && sellSeats > 0) ->
                 DeskVote.CONFLICT to "KONFLIK DESK: suara antar kursi XAUUSD berlawanan — tunggu sepakat."
             buySeats >= 2 && sellSeats == 0 ->
-                DeskVote.BUY to "KOMITE BUY ($buySeats/3 desk analis sepakat, Risk AMAN)."
+                DeskVote.BUY to "KOMITE BUY ($buySeats/3 desk ortogonal sepakat, Risk AMAN)."
             sellSeats >= 2 && buySeats == 0 ->
-                DeskVote.SELL to "KOMITE SELL ($sellSeats/3 desk analis sepakat, Risk AMAN)."
+                DeskVote.SELL to "KOMITE SELL ($sellSeats/3 desk ortogonal sepakat, Risk AMAN)."
             buySeats == 1 && sellSeats == 0 ->
-                DeskVote.NEUTRAL to "BIAS BUY AWAL (1/3 desk analis) — tunggu konfirmasi desk lain."
+                DeskVote.NEUTRAL to "BIAS BUY AWAL (1/3 desk ortogonal) — tunggu konfirmasi desk lain."
             sellSeats == 1 && buySeats == 0 ->
-                DeskVote.NEUTRAL to "BIAS SELL AWAL (1/3 desk analis) — tunggu konfirmasi desk lain."
+                DeskVote.NEUTRAL to "BIAS SELL AWAL (1/3 desk ortogonal) — tunggu konfirmasi desk lain."
             else ->
-                DeskVote.NEUTRAL to "NETRAL: belum ada kursi desk XAUUSD yang aktif memberi arah."
+                DeskVote.NEUTRAL to "NETRAL: belum ada kursi desk ortogonal XAUUSD yang aktif memberi arah."
         }
 
         return CommitteeVerdict(
             overallVote = overall,
             headline = headline,
-            seats = listOf(structSeat, statSeat, macroSeat, riskSeat),
+            seats = listOf(seqSeat, statSeat, microSeat, riskSeat),
             evidenceStamp = buildEvidenceStamp(snapshot)
         )
-    }
-
-    private fun mergeVariantVotes(primaryVote: String?, variantVotes: List<String>): List<String> {
-        val validVariants = variantVotes.filter { it == "BUY" || it == "SELL" }.distinct()
-        if (primaryVote == null) return validVariants
-        val out = ArrayList<String>(2)
-        out.add(primaryVote)
-        if (validVariants.any { it != primaryVote }) {
-            out.add(if (primaryVote == "BUY") "SELL" else "BUY")
-        }
-        return out
     }
 
     private fun buildDirectionalSeat(
@@ -232,49 +235,23 @@ object XauCommittee {
     }
 
     fun buildHakimVotes(snapshot: EngineSnapshot): List<HakimEngineVote> = buildList {
-        snapshot.activeSignal?.let {
-            add(HakimEngineVote("ZF-Core", StrategyFamily.STAT_MR, it.direction))
-        }
-        snapshot.apexSignal?.takeIf { it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, d, it.convictionPct))
-        }
-        snapshot.stratSignal?.takeIf { it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("STRAT-X", StrategyFamily.TREND_STRUCT, d, it.convictionPct))
-        }
-        snapshot.pulseSignal?.takeIf { it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("PULSE-V", StrategyFamily.VOL_PULSE, d, it.convictionPct))
-        }
-        snapshot.macroSignal?.takeIf { it.isActionable && !it.isMacroStale }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("MACRO-X", StrategyFamily.MACRO_RELVAL, d, it.convictionPct))
-        }
-        snapshot.spectraSignal?.takeIf { it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("SPECTRA-Z", StrategyFamily.AUCTION_MICRO, d, it.convictionPct))
-        }
-        snapshot.vortexSignal?.takeIf { it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("VORTEX-M", StrategyFamily.AUCTION_MICRO, d, it.convictionPct))
-        }
-        snapshot.chronoSignal?.takeIf { it.isPrimeWindow && it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("CHRONO-F", StrategyFamily.SESSION_FIX, d, it.convictionPct))
-        }
-        snapshot.relValSignal?.takeIf { it.onlineInputs >= 2 && it.isActionable && !it.isMacroStale }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("RELVAL-G", StrategyFamily.MACRO_RELVAL, d, it.convictionPct))
-        }
-        snapshot.entropySignal?.takeIf { it.regimeMode != "STANDBY" && it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("ENTROPY-K", StrategyFamily.ENTROPY_INFO, d, it.convictionPct))
-        }
-        snapshot.emaAdxSignal?.takeIf { it.stateLabel != "STANDBY" && it.isActionable }?.let {
-            val d = if (it.direction == ApexDirection.BUY) SignalDirection.BUY else SignalDirection.SELL
-            add(HakimEngineVote("EMAX-17", StrategyFamily.TREND_STRUCT, d, it.convictionPct))
-        }
+        snapshot.tournamentSignals
+            .filter { it.isActionable && it.gateReason != "WARMUP" && it.gateReason != "STANDBY" }
+            .forEach { sig ->
+                val d = when (sig.direction) {
+                    ApexDirection.BUY -> SignalDirection.BUY
+                    ApexDirection.SELL -> SignalDirection.SELL
+                    ApexDirection.NEUTRAL -> null
+                } ?: return@forEach
+                add(
+                    HakimEngineVote(
+                        engineName = sig.engineName,
+                        family = DualEngineConfluence.familyFor(sig.engineId),
+                        direction = d,
+                        score = sig.convictionPct
+                    )
+                )
+            }
     }
 }
 

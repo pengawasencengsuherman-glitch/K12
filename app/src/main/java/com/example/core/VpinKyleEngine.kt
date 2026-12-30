@@ -42,7 +42,7 @@ object VpinKyleEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
         }
@@ -60,7 +60,7 @@ object VpinKyleEngine {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle kosong.")
         }
         val end = min(index, candles.lastIndex)
-        val valid = candles.subList(0, end + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, end + 1))
         if (valid.isEmpty()) {
             return ChallengerSignal(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
         }
@@ -110,14 +110,18 @@ object VpinKyleEngine {
         var volCount = 0
         val lambdas = DoubleArray(idx - vStart + 1)
 
-        // Fallback proxy volume if a data venue provides zero tick volume
-        val hasRealVolume = (vStart..idx).any { valid[it].volume.isFinite() && valid[it].volume > 0.0 }
+        // Use real volume only when majority of window has positive volume; otherwise clean OHLC range proxy
+        val positiveVols = (vStart..idx).mapNotNull { valid[it].volume.takeIf { v -> v.isFinite() && v > 0.0 } }
+        val useRealVolume = positiveVols.size >= ((idx - vStart + 1) * 0.7).toInt().coerceAtLeast(1)
+        val medianRealVol = if (useRealVolume && positiveVols.isNotEmpty()) {
+            val s = positiveVols.sorted()
+            s[s.size / 2]
+        } else 1.0
         for (i in vStart..idx) {
             val b = valid[i]
-            val vol = if (hasRealVolume) {
-                if (b.volume.isFinite() && b.volume > 0.0) b.volume else 1.0
+            val vol = if (useRealVolume) {
+                if (b.volume.isFinite() && b.volume > 0.0) b.volume else medianRealVol * 0.25
             } else {
-                // OHLC range proxy normalized cleanly
                 max(abs(ln(b.high / b.low)) * 1000.0, 1.0)
             }
             val bodyRet = ln(b.close / b.open)
@@ -135,12 +139,13 @@ object VpinKyleEngine {
         val vpin = if (sumVol > EPS) (sumAbsImb / sumVol).coerceIn(0.0, 1.0) else 0.0
         val signedFlow = if (sumVol > EPS) (sumSignedImb / sumVol).coerceIn(-1.0, 1.0) else 0.0
 
-        // Kyle's lambda spike ratio: latest bar price impact vs baseline median/mean
+        // Kyle's lambda spike ratio: latest bar price impact vs outlier-resistant prior MEDIAN
         val latestLambda = lambdas.lastOrNull() ?: 0.0
         val baseLambda = if (lambdas.size > 2) {
-            var s = 0.0
-            for (k in 0 until lambdas.size - 1) s += lambdas[k]
-            s / (lambdas.size - 1)
+            val prior = lambdas.copyOfRange(0, lambdas.size - 1)
+            prior.sort()
+            val mid = prior.size / 2
+            if (prior.size % 2 == 1) prior[mid] else (prior[mid - 1] + prior[mid]) * 0.5
         } else latestLambda
         val lambdaRatio = if (baseLambda > EPS) latestLambda / baseLambda else 1.0
         val isThinBook = lambdaRatio >= THIN_BOOK_LAMBDA_RATIO && vpin < 0.55

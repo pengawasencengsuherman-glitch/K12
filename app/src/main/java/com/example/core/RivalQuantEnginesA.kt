@@ -37,7 +37,7 @@ object EvtGpdEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -50,7 +50,7 @@ object EvtGpdEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -171,7 +171,7 @@ object VarianceRatioEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -184,7 +184,7 @@ object VarianceRatioEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -205,11 +205,12 @@ object VarianceRatioEngine {
         val start = idx - VR_WINDOW + 1
         val vr = computeVarianceRatio(valid, start, idx, Q_LAG)
         val parkinShort = computeParkinsonSigma(valid, idx, 12)
-        val parkinLong = computeParkinsonSigma(valid, idx, 48)
-        val volRatio = if (parkinLong > 1e-8) parkinShort / parkinLong else 1.0
+        // Strictly prior bar baseline to eliminate current-bar self-inclusion in zQ denominator
+        val parkinLongPrior = computeParkinsonSigma(valid, max(0, idx - 1), 48)
+        val volRatio = if (parkinLongPrior > 1e-8) parkinShort / parkinLongPrior else 1.0
 
         val retQ = ln(candle.close / valid[idx - Q_LAG].close)
-        val zQ = if (parkinLong > 1e-8) retQ / (parkinLong * sqrt(Q_LAG.toDouble())) else 0.0
+        val zQ = if (parkinLongPrior > 1e-8) retQ / (parkinLongPrior * sqrt(Q_LAG.toDouble())) else 0.0
 
         val direction = when {
             vr >= VR_TREND_MIN && abs(zQ) >= 0.70 -> if (retQ > 0.0) ApexDirection.BUY else ApexDirection.SELL
@@ -324,7 +325,7 @@ object HmmFilterEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -337,7 +338,7 @@ object HmmFilterEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -459,7 +460,7 @@ object GoertzelCycleEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -472,7 +473,7 @@ object GoertzelCycleEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -490,12 +491,16 @@ object GoertzelCycleEngine {
         }
         val rtCost = safeRtCost(spreadUsd, slippageUsd, commissionPerOzUsd)
 
-        // Detrended log-price series on strictly causal window
+        // Detrended log-price series on strictly causal window + Hann window to suppress spectral leakage
         val start = idx - DFT_WINDOW + 1
         val raw = DoubleArray(DFT_WINDOW) { k -> ln(valid[start + k].close) }
         val detrended = linearDetrend(raw)
+        val windowed = DoubleArray(DFT_WINDOW) { n ->
+            val w = 0.5 * (1.0 - cos((2.0 * Math.PI * n.toDouble()) / (DFT_WINDOW - 1).toDouble()))
+            detrended[n] * w
+        }
         var totalEnergy = 0.0
-        for (x in detrended) totalEnergy += x * x
+        for (x in windowed) totalEnergy += x * x
         totalEnergy = max(totalEnergy, 1e-12)
 
         var bestPeriod = CANDIDATE_PERIODS[0]
@@ -506,10 +511,10 @@ object GoertzelCycleEngine {
             val omega = (2.0 * Math.PI) / period.toDouble()
             var re = 0.0
             var im = 0.0
-            for (n in detrended.indices) {
+            for (n in windowed.indices) {
                 val angle = omega * n.toDouble()
-                re += detrended[n] * cos(angle)
-                im -= detrended[n] * sin(angle)
+                re += windowed[n] * cos(angle)
+                im -= windowed[n] * sin(angle)
             }
             val power = (2.0 * (re * re + im * im)) / (DFT_WINDOW * totalEnergy)
             if (power > bestPower) {
@@ -596,9 +601,13 @@ internal fun priorReturnSigma(valid: List<Candle>, endIdx: Int, window: Int): Do
     var sumSq = 0.0
     var count = 0
     for (i in start..endIdx) {
+        val dtMs = valid[i].timestampMs - valid[i - 1].timestampMs
+        if (dtMs > 4L * 3_600_000L) continue
         val r = ln(valid[i].close / valid[i - 1].close)
-        sumSq += r * r
-        count++
+        if (r.isFinite()) {
+            sumSq += r * r
+            count++
+        }
     }
     return sqrt(max(sumSq / count.coerceAtLeast(1), 1e-9))
 }

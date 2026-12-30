@@ -42,25 +42,25 @@ class LiveEngineRecapTest {
     fun rankEngines_sortsBestToWorst_withBayesianShrinkage() {
         val stats = mapOf(
             // Consistent winner: 10W/4L, +11.2R -> score = 11.2 / 24 = 0.467
-            "STRAT" to EnginePerfStat(wins = 10, losses = 4, breakevens = 0, netR = 11.2),
-            // 1 lucky trade: 1W/0L, +2.0R -> score = 2.0 / 11 = 0.182 (KALIBRASI, must NOT beat STRAT)
-            "EMAX" to EnginePerfStat(wins = 1, losses = 0, breakevens = 0, netR = 2.0),
+            "BOCPDH" to EnginePerfStat(wins = 10, losses = 4, breakevens = 0, netR = 11.2),
+            // 1 lucky trade: 1W/0L, +2.0R -> score = 2.0 / 11 = 0.182 (KALIBRASI, must NOT beat BOCPDH)
+            "DFAOU" to EnginePerfStat(wins = 1, losses = 0, breakevens = 0, netR = 2.0),
             // Slight positive but <48% WR -> SEHAT
-            "ENTROPY" to EnginePerfStat(wins = 4, losses = 5, breakevens = 1, netR = 1.5),
+            "PERME" to EnginePerfStat(wins = 4, losses = 5, breakevens = 1, netR = 1.5),
             // Losing engine -> WASPADA
-            "VORTEX" to EnginePerfStat(wins = 1, losses = 5, breakevens = 0, netR = -4.2)
+            "CUSUM" to EnginePerfStat(wins = 1, losses = 5, breakevens = 0, netR = -4.2)
         )
         val ranked = LiveEngineRecapCalculator.rankEngines(stats)
-        assertEquals("STRAT", ranked[0].engineId)
+        assertEquals("BOCPDH", ranked[0].engineId)
         assertEquals(LiveEngineTier.UNGGUL, ranked[0].tier)
 
-        assertEquals("EMAX", ranked[1].engineId)
+        assertEquals("DFAOU", ranked[1].engineId)
         assertEquals(LiveEngineTier.KALIBRASI, ranked[1].tier)
 
-        assertEquals("ENTROPY", ranked[2].engineId)
+        assertEquals("PERME", ranked[2].engineId)
         assertEquals(LiveEngineTier.SEHAT, ranked[2].tier)
 
-        assertEquals("VORTEX", ranked[3].engineId)
+        assertEquals("CUSUM", ranked[3].engineId)
         assertEquals(LiveEngineTier.WASPADA, ranked[3].tier)
 
         assertTrue(ranked.drop(4).all { it.tier == LiveEngineTier.MENUNGGU && it.totalAll == 0 })
@@ -79,23 +79,23 @@ class LiveEngineRecapTest {
     @Test
     fun runtimeStateCodec_roundTripsSoloShadows_andSupportsLegacyJson() {
         val solo = mapOf(
-            "STRAT" to ShadowPositionRecord(
-                key = "STRAT",
+            "BOCPDH" to ShadowPositionRecord(
+                key = "BOCPDH",
                 dir = SignalDirection.BUY,
                 entry = 2650.5,
                 sl = 2642.5,
                 tp1 = 2666.5,
-                engines = setOf("STRAT"),
+                engines = setOf("BOCPDH"),
                 movedToBe = true,
                 openedAtMs = 1_736_121_600_000L
             ),
-            "EMAX" to ShadowPositionRecord(
-                key = "EMAX",
+            "DFAOU" to ShadowPositionRecord(
+                key = "DFAOU",
                 dir = SignalDirection.SELL,
                 entry = 2648.0,
                 sl = 2655.0,
                 tp1 = 2634.0,
-                engines = setOf("EMAX"),
+                engines = setOf("DFAOU"),
                 movedToBe = false,
                 openedAtMs = 1_736_122_500_000L
             )
@@ -103,8 +103,8 @@ class LiveEngineRecapTest {
         val encoded = RuntimeStateCodec.encode(PersistedRuntimeState(activeSoloShadows = solo))
         val decoded = RuntimeStateCodec.decode(encoded)
         assertEquals(2, decoded.activeSoloShadows.size)
-        assertEquals(true, decoded.activeSoloShadows["STRAT"]?.movedToBe)
-        assertEquals(SignalDirection.SELL, decoded.activeSoloShadows["EMAX"]?.dir)
+        assertEquals(true, decoded.activeSoloShadows["BOCPDH"]?.movedToBe)
+        assertEquals(SignalDirection.SELL, decoded.activeSoloShadows["DFAOU"]?.dir)
 
         // Legacy JSON without soloShadows field must decode cleanly
         val legacyDecoded = RuntimeStateCodec.decode("""{"shadows":[],"lastConfKey":"","lastConfAt":0}""")
@@ -114,12 +114,12 @@ class LiveEngineRecapTest {
     @Test
     fun soloShadowEvaluator_protectsBeAndChargesCostOnce() {
         val pos = ShadowPositionRecord(
-            key = "EMAX",
+            key = "DFAOU",
             dir = SignalDirection.BUY,
             entry = 2650.0,
             sl = 2640.0,
             tp1 = 2670.0,
-            engines = setOf("EMAX"),
+            engines = setOf("DFAOU"),
             movedToBe = false,
             openedAtMs = 1_000L
         )

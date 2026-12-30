@@ -13,17 +13,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
-import com.example.core.ApexQuantSignal
-import com.example.core.ChronoFixSignal
+import com.example.core.ChallengerSignal
 import com.example.core.DualEngineComparison
-import com.example.core.EmaAdxRsiSignal
 import com.example.core.EngineSnapshot
-import com.example.core.EntropyKalmanSignal
-import com.example.core.RelValSpreadSignal
 import com.example.core.SignalDirection
-import com.example.core.SpectraQuantSignal
 import com.example.core.TradingSignal
-import com.example.core.VortexMicroSignal
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -182,74 +176,33 @@ class SignalNotifier(private val context: Context) {
     }
 
     fun notifyDualConfluence(
-        mainSignal: TradingSignal?,
-        companion: ApexQuantSignal?,
-        thirdEngine: com.example.core.StratStructSignal?,
-        fourthEngine: com.example.core.PulseVolSignal?,
-        fifthEngine: com.example.core.MacroEngineSignal?,
         comparison: DualEngineComparison,
-        sixthEngine: SpectraQuantSignal? = null,
+        tournamentSignals: List<ChallengerSignal>,
+        mainSignal: TradingSignal? = null,
         priceOffsetUsd: Double = 0.0,
-        seventhEngine: VortexMicroSignal? = null,
-        eighthEngine: ChronoFixSignal? = null,
-        ninthEngine: RelValSpreadSignal? = null,
-        tenthEngine: EntropyKalmanSignal? = null,
-        eleventhEngine: EmaAdxRsiSignal? = null,
         overrideEntry: Double? = null,
         overrideSl: Double? = null,
         overrideTp1: Double? = null,
         isEstimatedSpread: Boolean = false
     ) {
         if (!canPostNotifications()) return
+        val actionable = tournamentSignals.filter { it.isActionable }
         val dir = comparison.direction?.label
             ?: mainSignal?.direction?.label
-            ?: companion?.direction?.label
-            ?: thirdEngine?.direction?.label
-            ?: fourthEngine?.direction?.label
-            ?: fifthEngine?.direction?.label
-            ?: sixthEngine?.direction?.label
-            ?: seventhEngine?.direction?.label
-            ?: eighthEngine?.direction?.label
-            ?: ninthEngine?.direction?.label
-            ?: tenthEngine?.direction?.label
-            ?: eleventhEngine?.direction?.label
+            ?: actionable.firstOrNull()?.direction?.label
             ?: return
         val hasConsensusOverride = overrideEntry != null && overrideEntry.isFinite() &&
             overrideSl != null && overrideSl.isFinite() &&
             overrideTp1 != null && overrideTp1.isFinite()
         val rawEntry = (if (hasConsensusOverride) overrideEntry else null)
             ?: mainSignal?.entryPrice
-            ?: companion?.takeIf { it.isActionable }?.entryPrice
-            ?: thirdEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: fourthEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: sixthEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: seventhEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: eighthEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: ninthEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: tenthEngine?.takeIf { it.isActionable }?.entryPrice
-            ?: eleventhEngine?.takeIf { it.isActionable }?.entryPrice ?: return
+            ?: actionable.firstOrNull()?.entryPrice ?: return
         val rawSl = (if (hasConsensusOverride) overrideSl else null)
             ?: mainSignal?.stopLoss
-            ?: companion?.takeIf { it.isActionable }?.stopLoss
-            ?: thirdEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: fourthEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: sixthEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: seventhEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: eighthEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: ninthEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: tenthEngine?.takeIf { it.isActionable }?.stopLoss
-            ?: eleventhEngine?.takeIf { it.isActionable }?.stopLoss ?: return
+            ?: actionable.firstOrNull()?.stopLoss ?: return
         val rawTp1 = (if (hasConsensusOverride) overrideTp1 else null)
             ?: mainSignal?.tp1Price
-            ?: companion?.takeIf { it.isActionable }?.tp1Price
-            ?: thirdEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: fourthEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: sixthEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: seventhEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: eighthEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: ninthEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: tenthEngine?.takeIf { it.isActionable }?.tp1Price
-            ?: eleventhEngine?.takeIf { it.isActionable }?.tp1Price ?: return
+            ?: actionable.firstOrNull()?.tp1Price ?: return
         if (!rawEntry.isFinite() || !rawSl.isFinite() || !rawTp1.isFinite()) return
         val safeOffset = if (priceOffsetUsd.isFinite()) priceOffsetUsd else 0.0
         val entry = rawEntry + safeOffset
@@ -273,19 +226,7 @@ class SignalNotifier(private val context: Context) {
             if (isEstimatedSpread) append(" [EST. SPREAD]")
         }
         val title = "$baseTitle$proxyTag"
-        val parts = buildList {
-            mainSignal?.let { add("ZF-Core (${it.playbook.code})") }
-            companion?.takeIf { it.isActionable }?.let { add("APEX-Q skor ${it.convictionPct}") }
-            thirdEngine?.takeIf { it.isActionable }?.let { add("STRAT-X skor ${it.convictionPct}") }
-            fourthEngine?.takeIf { it.isActionable }?.let { add("PULSE-V skor ${it.convictionPct}") }
-            fifthEngine?.takeIf { it.isActionable }?.let { add("MACRO-X skor ${it.convictionPct}") }
-            sixthEngine?.takeIf { it.isActionable }?.let { add("SPECTRA-Z skor ${it.convictionPct}") }
-            seventhEngine?.takeIf { it.isActionable }?.let { add("VORTEX-M skor ${it.convictionPct}") }
-            eighthEngine?.takeIf { it.isActionable }?.let { add("CHRONO-F skor ${it.convictionPct}") }
-            ninthEngine?.takeIf { it.isActionable }?.let { add("RELVAL-G skor ${it.convictionPct}") }
-            tenthEngine?.takeIf { it.isActionable }?.let { add("ENTROPY-K skor ${it.convictionPct}") }
-            eleventhEngine?.takeIf { it.isActionable }?.let { add("EMAX-17 skor ${it.convictionPct}") }
-        }.joinToString(" + ")
+        val parts = actionable.joinToString(" + ") { "${it.engineName} skor ${it.convictionPct}" }
         val body = String.format(
             Locale.US,
             "%s (bobot skor %d · %d/%d klrg) | Entry %.2f · SL %.2f · TP1 %.2f",
@@ -304,9 +245,9 @@ class SignalNotifier(private val context: Context) {
             else -> ""
         }
         val extra = (if (mainSignal != null && mainSignal.suggestedLots > 0.0) {
-            "\nLot Aman: ${String.format(Locale.US, "%.2f", mainSignal.suggestedLots)} | Net RR ZF: ${String.format(Locale.US, "%.2f", mainSignal.netRr)}R"
+            "\nLot Aman: ${String.format(Locale.US, "%.2f", mainSignal.suggestedLots)} | Net RR H1 V2: ${String.format(Locale.US, "%.2f", mainSignal.netRr)}R"
         } else {
-            "\nKonfluensi aman lolos gate berita & spread — wajib patuhi SL."
+            "\nKonfluensi ortogonal lolos gate berita & spread — wajib patuhi SL."
         }) + proxyNote
         val notif = NotificationCompat.Builder(context, CHANNEL_CONFLUENCE)
             .setSmallIcon(R.drawable.ic_stat_gold)

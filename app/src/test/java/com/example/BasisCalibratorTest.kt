@@ -1,10 +1,12 @@
 package com.example
 
 import com.example.core.ApexDirection
-import com.example.core.ApexQuantSignal
 import com.example.core.BasisCalibrator
+import com.example.core.BocpdHawkesEngine
 import com.example.core.Candle
+import com.example.core.ChallengerSignal
 import com.example.core.ConfluenceStatus
+import com.example.core.DfaOuEngine
 import com.example.core.DualEngineComparison
 import com.example.core.EngineSnapshot
 import com.example.core.FeedSource
@@ -115,8 +117,10 @@ class BasisCalibratorTest {
             htfBias = "BULLISH",
             smtState = SmtDivergenceState.NONE
         )
-        val apexBuy = ApexQuantSignal(
-            idempotencyKey = "APEX-1",
+        val bocpdBuy = ChallengerSignal(
+            engineId = BocpdHawkesEngine.ENGINE_ID,
+            engineName = BocpdHawkesEngine.ENGINE_NAME,
+            familyTag = "Change-Point",
             timestampMs = 1_000L,
             direction = ApexDirection.BUY,
             convictionPct = 80,
@@ -124,28 +128,40 @@ class BasisCalibratorTest {
             stopLoss = 2904.5,
             tp1Price = 2920.0,
             tp2Price = 2926.0,
+            riskUsd = 5.5,
             netRr = 1.75,
-            supertrendM15Bull = true,
-            supertrendH1Bull = true,
-            hmaSlope = 0.5,
-            linRegSlope = 0.4,
-            linRegR2 = 0.72,
-            donchianPosPct = 75.0,
-            clvOrderflowImbalance = 0.4,
-            factors = emptyList(),
-            summary = "Bullish",
-            isActionable = true
+            isActionable = true,
+            gateReason = "ACTIVE",
+            rationale = "Bullish"
+        )
+        val dfaBuy = ChallengerSignal(
+            engineId = DfaOuEngine.ENGINE_ID,
+            engineName = DfaOuEngine.ENGINE_NAME,
+            familyTag = "Fraktal",
+            timestampMs = 1_000L,
+            direction = ApexDirection.BUY,
+            convictionPct = 76,
+            entryPrice = 2910.0,
+            stopLoss = 2904.5,
+            tp1Price = 2920.0,
+            tp2Price = 2926.0,
+            riskUsd = 5.5,
+            netRr = 1.75,
+            isActionable = true,
+            gateReason = "ACTIVE",
+            rationale = "Bullish"
         )
 
         val strongSnap = EngineSnapshot(
             activeSignal = zfBuy,
-            apexSignal = apexBuy,
+            tournamentSignals = listOf(bocpdBuy, dfaBuy),
             confluence = DualEngineComparison(
                 status = ConfluenceStatus.CONFLUENCE_BUY,
                 direction = SignalDirection.BUY,
                 pairIdempotencyKey = "PAIR-1",
-                mainLabel = "BUY (A)",
-                companionLabel = "BUY (80%)",
+                agreementCount = 2,
+                familyCount = 2,
+                weightedConfidencePct = 78,
                 summary = "Searah"
             )
         )

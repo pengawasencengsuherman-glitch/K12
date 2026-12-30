@@ -212,27 +212,6 @@ class ZfCoreEngineTest {
         assertEquals(0.0, MarketRegime.TRANSITION.riskMultiplier, 0.0001)
         assertTrue(MarketRegime.TRANSITION.allowedPlaybooks.isEmpty())
 
-        val nowMs = 1_767_000_000_000L
-        val candles = (0 until 30).map { i ->
-            com.example.core.Candle(
-                timestampMs = nowMs - (30 - i) * 15L * 60_000L,
-                open = 2900.0 + i * 0.2,
-                high = 2902.0 + i * 0.2,
-                low = 2899.0 + i * 0.2,
-                close = 2901.0 + i * 0.2,
-                volume = 100.0
-            )
-        }
-        val quote = com.example.core.LiveQuote(
-            bid = 2906.8,
-            ask = 2907.2,
-            mid = 2907.0,
-            spreadPrice = 0.4,
-            quoteTimestampMs = nowMs,
-            receivedAtMs = nowMs,
-            source = com.example.core.FeedSource.SWISSQUOTE_BBO,
-            latencyMs = 120L
-        )
         val stress = com.example.core.StressMetrics(sRaw = 1.0, p50 = 1.2, p80 = 2.0, p90 = 3.0, p95 = 4.0, tier = StressTier.NORMAL)
         val gate = ZfCoreEngine.evaluateExecutionGate(
             spreadPrice = 0.4,
@@ -246,22 +225,6 @@ class ZfCoreEngineTest {
             isWarmup = false
         )
         assertTrue(gate.passed)
-
-        val eval = ZfCoreEngine.evaluatePlaybooksWithReason(
-            nowMs = nowMs,
-            quote = quote,
-            candlesM15 = candles,
-            indicators = com.example.core.IndicatorSnapshot(atrM15 = 5.0, atrM5 = 4.0, pAnchorVwap = 2904.0),
-            stress = stress,
-            momentum = com.example.core.MomentumState(),
-            regime = MarketRegime.TRANSITION,
-            session = MarketSession.LDN_NY_OVERLAP,
-            smt = com.example.core.SmtDivergenceState.NONE,
-            gate = gate,
-            config = com.example.core.EngineConfig()
-        )
-        assertEquals(null, eval.signal)
-        assertTrue(eval.diagnosticNote.contains("TRANSISI"))
 
         val staleGate = ZfCoreEngine.evaluateExecutionGate(
             spreadPrice = 0.4,

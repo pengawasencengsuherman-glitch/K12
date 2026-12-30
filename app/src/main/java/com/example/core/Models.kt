@@ -18,6 +18,12 @@ enum class ChartTimeframe(val label: String, val yahooInterval: String, val bina
     H1("H1", "1h", "1h", "6mo")
 }
 
+enum class ApexDirection(val label: String) {
+    BUY("BUY"),
+    SELL("SELL"),
+    NEUTRAL("WAIT")
+}
+
 enum class FeedSource(val displayName: String, val shortLabel: String) {
     SWISSQUOTE_BBO("Swissquote MT5 BBO", "SQ-BBO"),
     GOLD_API("Gold-API Spot", "GOLD-API"),
@@ -345,16 +351,6 @@ data class EngineSnapshot(
     val session: MarketSession = MarketSession.INTER_SESSION,
     val gate: ExecutionGateResult = ExecutionGateResult(false, "WARMUP", emptyList(), emptyList()),
     val activeSignal: TradingSignal? = null,
-    val apexSignal: ApexQuantSignal? = null,
-    val stratSignal: StratStructSignal? = null,
-    val pulseSignal: PulseVolSignal? = null,
-    val macroSignal: MacroEngineSignal? = null,
-    val spectraSignal: SpectraQuantSignal? = null,
-    val vortexSignal: VortexMicroSignal? = null,
-    val chronoSignal: ChronoFixSignal? = null,
-    val relValSignal: RelValSpreadSignal? = null,
-    val entropySignal: EntropyKalmanSignal? = null,
-    val emaAdxSignal: EmaAdxRsiSignal? = null,
     val orthogonalV2Signals: List<OrthogonalEngineSignal> = emptyList(),
     val academicV3Signals: List<AcademicEngineSignal> = emptyList(),
     val h1CoreVerdict: H1CoreVerdict = H1CoreVerdict(),

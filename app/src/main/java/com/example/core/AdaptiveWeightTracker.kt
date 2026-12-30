@@ -38,7 +38,10 @@ data class EnginePerfStat(
  * Zero external servers, zero heavy ML libraries — pure Bayesian/multiplicative feedback.
  */
 object AdaptiveWeightTracker {
-    val ENGINE_IDS = listOf("ZF", "APEX", "STRAT", "PULSE", "MACRO", "SPECTRA", "VORTEX", "CHRONO", "RELVAL", "ENTROPY", "EMAX")
+    val ENGINE_IDS = listOf(
+        "BOCPDH", "DFAOU", "EVTGPD", "VARVR", "HMM3", "GOERTZ",
+        "VPINK", "MARKOV", "THEILS", "PERME", "CUSUM"
+    )
 
     fun emptyMap(): Map<String, EnginePerfStat> = ENGINE_IDS.associateWith { EnginePerfStat() }
 
@@ -96,17 +99,18 @@ object AdaptiveWeightTracker {
         }
         return ENGINE_IDS.joinToString(" · ") { id ->
             val short = when (id) {
-                "APEX" -> "APX"
-                "STRAT" -> "STR"
-                "PULSE" -> "PLS"
-                "MACRO" -> "MAC"
-                "SPECTRA" -> "SPC"
-                "VORTEX" -> "VTX"
-                "CHRONO" -> "CHR"
-                "RELVAL" -> "RVL"
-                "ENTROPY" -> "ENT"
-                "EMAX" -> "EMX"
-                else -> "ZF"
+                "BOCPDH" -> "BCP"
+                "DFAOU" -> "DFA"
+                "EVTGPD" -> "EVT"
+                "VARVR" -> "VR"
+                "HMM3" -> "HMM"
+                "GOERTZ" -> "GRZ"
+                "VPINK" -> "VPN"
+                "MARKOV" -> "MKV"
+                "THEILS" -> "THS"
+                "PERME" -> "PME"
+                "CUSUM" -> "CSM"
+                else -> id.take(3)
             }
             val m = (stats[id] ?: EnginePerfStat()).weightMultiplier()
             String.format(Locale.US, "%s %.2f×", short, m)

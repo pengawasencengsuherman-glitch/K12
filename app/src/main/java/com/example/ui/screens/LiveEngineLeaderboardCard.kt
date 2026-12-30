@@ -91,9 +91,9 @@ fun LiveEngineLeaderboardCard(
 
         Text(
             text = if (mode == LiveRecapMode.SOLO) {
-                "11 mesin live (7 keluarga) — shadow mandiri dengan Ask/Bid + biaya & BE +1.0R. Rekap backtest 17 mesin (7 V1 + 7 V2 + 3 V3) ada di tab Hitung."
+                "11 mesin ortogonal baru (6 keluarga) — shadow mandiri dengan Ask/Bid + biaya & BE +1.0R. Rekap backtest 21 mesin (3 V3 + 7 V2 + 11 Ortogonal) ada di tab Hitung."
             } else {
-                "Partisipasi 11 mesin live dalam shadow konfluensi bersama (bobot adaptif aktif)."
+                "Partisipasi 11 mesin ortogonal baru dalam shadow konfluensi bersama (bobot adaptif aktif)."
             },
             style = MaterialTheme.typography.labelSmall,
             color = InkSecondary
@@ -181,7 +181,7 @@ fun LiveEngineLeaderboardCard(
 
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "*MACRO-X memakai referensi bracket 1.5×/2.5× ATR M15 saat melacak shadow solo. Urutan memakai skor Bayesian (prior 10 trade) agar 1 trade beruntung tidak langsung memuncaki peringkat.",
+            text = "Urutan memakai skor Bayesian (prior 10 trade) agar 1 trade beruntung tidak langsung memuncaki peringkat.",
             style = MaterialTheme.typography.labelSmall,
             color = InkTertiary
         )

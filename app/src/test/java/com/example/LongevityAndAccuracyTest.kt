@@ -111,7 +111,7 @@ class LongevityAndAccuracyTest {
             useAtrTrailForAll = true,
             dailySwapUsdPerOz = 0.08
         )
-        assertEquals(17, recap.entries.size)
+        assertEquals(21, recap.entries.size)
         recap.entries.forEach { entry ->
             assertEquals(
                 "Buy+Sell must equal totalTrades for ${entry.engineName}",
@@ -122,7 +122,7 @@ class LongevityAndAccuracyTest {
         val report = AllEnginesRecap.toBacktestReport(recap, 0.49)
         val json = JSONObject(BacktestEngine.toMetricsJson(report))
         val lb = json.getJSONArray("leaderboard")
-        assertEquals(17, lb.length())
+        assertEquals(21, lb.length())
         val first = lb.getJSONObject(0)
         assertTrue(first.has("buyTrades"))
         assertTrue(first.has("sellTrades"))

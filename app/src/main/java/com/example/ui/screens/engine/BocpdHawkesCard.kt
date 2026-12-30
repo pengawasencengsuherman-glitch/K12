@@ -64,10 +64,6 @@ internal fun BocpdHawkesCard(
     brokerPriceOffsetUsd: Double = 0.0
 ) {
     val sig: BocpdHawkesSignal? = snapshot.bocpdSignal
-    val zfRow = snapshot.liveEngineLeaderboard.firstOrNull { it.engineId == "ZF" }
-    val zfStat = if (zfRow != null) {
-        EnginePerfStat(wins = zfRow.wins, losses = zfRow.losses, breakevens = zfRow.breakevens, netR = zfRow.netR)
-    } else EnginePerfStat()
 
     val isActionable = sig?.isActionable == true
     val badgeText = when {
@@ -101,7 +97,7 @@ internal fun BocpdHawkesCard(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Kombinasi Change-Point (BOCPD) · Jump Cluster (Hawkes) · Skew Semivarians GK — berjalan paralel dengan ZF-Core.",
+            text = "Kombinasi Change-Point (BOCPD) · Jump Cluster (Hawkes) · Skew Semivarians GK — kausal & guard gap akhir pekan.",
             style = MaterialTheme.typography.labelSmall,
             color = InkSecondary
         )
@@ -197,33 +193,20 @@ internal fun BocpdHawkesCard(
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "HEAD-TO-HEAD SHADOW LIVE (TANPA AUTO-REPLACE)",
+            text = "STATUS SHADOW LIVE",
             style = MaterialTheme.typography.labelSmall,
             color = InkTertiary,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ShadowStatMiniBox(
-                title = "BOCPD-H",
-                stat = snapshot.bocpdShadowStat,
-                openDir = snapshot.bocpdOpenShadowDir,
-                openBe = snapshot.bocpdOpenShadowBe,
-                highlightColor = BullionGold,
-                modifier = Modifier.weight(1f)
-            )
-            ShadowStatMiniBox(
-                title = "ZF-Core",
-                stat = zfStat,
-                openDir = zfRow?.openDirLabel,
-                openBe = zfRow?.openMovedToBe == true,
-                highlightColor = InkPrimary,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        ShadowStatMiniBox(
+            title = "BOCPD-H",
+            stat = snapshot.bocpdShadowStat,
+            openDir = snapshot.bocpdOpenShadowDir,
+            openBe = snapshot.bocpdOpenShadowBe,
+            highlightColor = BullionGold,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
         Button(
@@ -251,7 +234,7 @@ internal fun BocpdHawkesCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Menjalankan Walk-Forward 1×/2×…", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             } else {
-                Text("Uji Head-to-Head (1× / 2× Biaya)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Uji Walk-Forward BOCPD-H (1× / 2× Biaya)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -277,17 +260,6 @@ internal fun BocpdHawkesCard(
                     BacktestHeaderRow()
                     BocpdStatRow(label = "BOCPD 1×", s = h2hReport.bocpd1x, accent = BullionGold)
                     BocpdStatRow(label = "BOCPD 2×", s = h2hReport.bocpd2x, accent = AmberGate)
-                    if (h2hReport.zfM15Available) {
-                        GenericStatRow(
-                            label = "ZF M15 1×",
-                            trades = h2hReport.zfM15Trades,
-                            wrPct = h2hReport.zfM15WinRatePct,
-                            netR = h2hReport.zfM15NetR,
-                            pf = h2hReport.zfM15Pf,
-                            maxDd = h2hReport.zfM15MaxDdR,
-                            accent = InkPrimary
-                        )
-                    }
                     Text(
                         text = h2hReport.note,
                         style = MaterialTheme.typography.labelSmall,

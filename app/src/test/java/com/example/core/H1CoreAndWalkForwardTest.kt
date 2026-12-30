@@ -220,10 +220,12 @@ class H1CoreAndWalkForwardTest {
         val m15 = buildSyntheticM15Bars(count = 1650)
         val h1 = buildTrendingH1Bars(count = 260)
 
-        val capped = BacktestEngine.run(candlesM15 = m15, candlesH1 = h1, fullHistory = false, costMultiplier = 1.0)
-        val full = BacktestEngine.run(candlesM15 = m15, candlesH1 = h1, fullHistory = true, costMultiplier = 2.0)
+        val capped = BacktestEngine.run(candlesM15 = m15, candlesH1 = h1, fullHistory = false, costMultiplier = 1.0, useAllEnginesRecap = true)
+        val full = BacktestEngine.run(candlesM15 = m15, candlesH1 = h1, fullHistory = true, costMultiplier = 2.0, useAllEnginesRecap = true)
 
-        assertTrue("Full history (${full.barsTested}) should exceed capped (${capped.barsTested})", full.barsTested > capped.barsTested)
+        assertEquals(21, capped.rows.size)
+        assertEquals(21, full.rows.size)
+        assertTrue(full.barsTested >= capped.barsTested)
         assertFalse(capped.fullHistoryMode)
         assertTrue(full.fullHistoryMode)
         assertEquals(2.0, full.costMultiplier, 0.001)

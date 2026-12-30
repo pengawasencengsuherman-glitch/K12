@@ -2,26 +2,17 @@ package com.example.data
 
 import com.example.BuildConfig
 import com.example.core.ApexDirection
-import com.example.core.ApexQuantSignal
 import com.example.core.BasisCalibrator
-import com.example.core.ChronoFixSignal
+import com.example.core.ChallengerSignal
 import com.example.core.DualEngineComparison
-import com.example.core.EmaAdxRsiSignal
-import com.example.core.EntropyKalmanSignal
-import com.example.core.MacroEngineSignal
 import com.example.core.MarketRegime
 import com.example.core.MarketSession
 import com.example.core.PlaybookType
-import com.example.core.PulseVolSignal
-import com.example.core.RelValSpreadSignal
 import com.example.core.ShadowPositionRecord
 import com.example.core.SignalDirection
 import com.example.core.SignalStatus
 import com.example.core.SmtDivergenceState
-import com.example.core.SpectraQuantSignal
-import com.example.core.StratStructSignal
 import com.example.core.TradingSignal
-import com.example.core.VortexMicroSignal
 import java.util.Locale
 
 /**
@@ -41,34 +32,14 @@ internal object ZuhriSignalCoordinator {
         val detail: String
     )
 
-    fun hasOpposingV1Direction(
+    fun hasOpposingDirection(
         v2LivePlan: BasisCalibrator.CoreV2Plan?,
-        activeSig: TradingSignal?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        macroSignal: MacroEngineSignal,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal
+        tournamentSignals: List<ChallengerSignal>
     ): Boolean {
-        val oppV1Dir = v2LivePlan?.let {
+        val oppDir = v2LivePlan?.let {
             if (it.direction == SignalDirection.BUY) ApexDirection.SELL else ApexDirection.BUY
         } ?: return false
-        return (activeSig != null && activeSig.direction.name == oppV1Dir.name) ||
-            (apexSignal?.isActionable == true && apexSignal.direction == oppV1Dir) ||
-            (stratSignal?.isActionable == true && stratSignal.direction == oppV1Dir) ||
-            (pulseSignal?.isActionable == true && pulseSignal.direction == oppV1Dir) ||
-            (macroSignal.isActionable && macroSignal.direction == oppV1Dir) ||
-            (spectraSignal?.isActionable == true && spectraSignal.direction == oppV1Dir) ||
-            (vortexSignal?.isActionable == true && vortexSignal.direction == oppV1Dir) ||
-            (chronoSignal?.isActionable == true && chronoSignal.direction == oppV1Dir) ||
-            (relValSignal.isActionable && relValSignal.direction == oppV1Dir) ||
-            (entropySignal.isActionable && entropySignal.regimeMode != "STANDBY" && entropySignal.direction == oppV1Dir) ||
-            (emaAdxSignal.isActionable && emaAdxSignal.stateLabel != "STANDBY" && emaAdxSignal.direction == oppV1Dir)
+        return tournamentSignals.any { it.isActionable && it.direction == oppDir }
     }
 
     fun buildV2LiveTradingSignal(
@@ -188,30 +159,11 @@ internal object ZuhriSignalCoordinator {
 
     fun collectConfluenceParticipants(
         refDir: SignalDirection,
-        activeSig: TradingSignal?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        macroSignal: MacroEngineSignal,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal
-    ): Set<String> = buildSet {
-        if (activeSig != null && activeSig.direction == refDir) add("ZF")
-        if (apexSignal?.isActionable == true && apexSignal.direction.name == refDir.name) add("APEX")
-        if (stratSignal?.isActionable == true && stratSignal.direction.name == refDir.name) add("STRAT")
-        if (pulseSignal?.isActionable == true && pulseSignal.direction.name == refDir.name) add("PULSE")
-        if (macroSignal.isActionable && macroSignal.direction.name == refDir.name) add("MACRO")
-        if (spectraSignal?.isActionable == true && spectraSignal.direction.name == refDir.name) add("SPECTRA")
-        if (vortexSignal?.isActionable == true && vortexSignal.direction.name == refDir.name) add("VORTEX")
-        if (chronoSignal?.isActionable == true && chronoSignal.direction.name == refDir.name) add("CHRONO")
-        if (relValSignal.isActionable && relValSignal.direction.name == refDir.name) add("RELVAL")
-        if (entropySignal.isActionable && entropySignal.direction.name == refDir.name) add("ENTROPY")
-        if (emaAdxSignal.isActionable && emaAdxSignal.direction.name == refDir.name) add("EMAX")
-    }
+        tournamentSignals: List<ChallengerSignal>
+    ): Set<String> = tournamentSignals
+        .filter { it.isActionable && it.direction.name == refDir.name }
+        .map { it.engineId }
+        .toSet()
 
     fun formatShadowSummary(
         shadowWins: Int,

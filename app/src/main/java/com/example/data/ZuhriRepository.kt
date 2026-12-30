@@ -1,45 +1,23 @@
 package com.example.data
 
-import com.example.core.AcademicEngineSignal
-import com.example.core.AcademicQuantEngines
 import com.example.core.AdaptiveWeightTracker
-import com.example.core.ApexDirection
-import com.example.core.ApexQuantEngine
-import com.example.core.ApexQuantSignal
 import com.example.core.AppHealthMonitor
 import com.example.core.AuditLogItem
-import com.example.core.ChronoFixSignal
-import com.example.core.OrthogonalEngineSignal
-import com.example.core.OrthogonalQuantEngines
-import com.example.core.PulseVolSignal
-import com.example.core.RelValSpreadSignal
-import com.example.core.SpectraQuantSignal
-import com.example.core.StratStructSignal
-import com.example.core.VortexMicroSignal
-import com.example.core.BacktestEngine
 import com.example.core.BackupPayload
 import com.example.core.BackupSerializer
 import com.example.core.BadTickFilter
 import com.example.core.BasisCalibrator
 import com.example.core.Candle
+import com.example.core.ChallengerSignal
 import com.example.core.ChartTimeframe
-import com.example.core.ChronoFixEngine
 import com.example.core.DualEngineConfluence
-import com.example.core.EmaAdxRsiEngine
-import com.example.core.EmaAdxRsiSignal
 import com.example.core.EngineConfig
 import com.example.core.EnginePerfStat
 import com.example.core.EngineSnapshot
-import com.example.core.EntropyKalmanEngine
-import com.example.core.EntropyKalmanSignal
 import com.example.core.FeedSource
-import com.example.core.H1CoreEngine
-import com.example.core.H1CoreVerdict
-import com.example.core.IndicatorSnapshot
 import com.example.core.Indicators
 import com.example.core.LiveEngineRecapCalculator
 import com.example.core.LiveQuote
-import com.example.core.MacroIntermarketEngine
 import com.example.core.MacroSnapshot
 import com.example.core.MarketGuards
 import com.example.core.MarketRegime
@@ -48,9 +26,6 @@ import com.example.core.MarketSessionClock
 import com.example.core.OutcomeAccounting
 import com.example.core.OutcomeDelta
 import com.example.core.PersistedRuntimeState
-import com.example.core.PlaybookType
-import com.example.core.PulseVolEngine
-import com.example.core.RelValSpreadEngine
 import com.example.core.RuntimeStabilityGuard
 import com.example.core.RuntimeStateCodec
 import com.example.core.ShadowPositionEvaluator
@@ -59,13 +34,9 @@ import com.example.core.ShadowStepResult
 import com.example.core.SignalAutoResolver
 import com.example.core.SignalDirection
 import com.example.core.SignalStatus
-import com.example.core.SmtDivergenceState
-import com.example.core.SpectraQuantEngine
-import com.example.core.StratStructEngine
 import com.example.core.StressTier
 import com.example.core.SystemState
 import com.example.core.TradingSignal
-import com.example.core.VortexMicroEngine
 import com.example.core.BacktestHypothesisRecord
 import com.example.core.HypothesisRegistryCodec
 import com.example.core.ZfCoreEngine
@@ -168,19 +139,8 @@ class ZuhriRepository(
     private var lastEngineEvalAtMs = 0L
     private var lastEngineEvalMid = 0.0
     private var lastEngineEvalBarTs = 0L
-    private var lastZfEntryEvalBarTs = 0L
     private var lastSourceSwitchMs: Long = 0L
     private var lastSourceSwitchNote: String? = null
-    private var cachedApexSignal: com.example.core.ApexQuantSignal? = null
-    private var cachedStratSignal: com.example.core.StratStructSignal? = null
-    private var cachedPulseSignal: com.example.core.PulseVolSignal? = null
-    private var cachedMacroSignal: com.example.core.MacroEngineSignal? = null
-    private var cachedSpectraSignal: com.example.core.SpectraQuantSignal? = null
-    private var cachedVortexSignal: com.example.core.VortexMicroSignal? = null
-    private var cachedChronoSignal: com.example.core.ChronoFixSignal? = null
-    private var cachedRelValSignal: com.example.core.RelValSpreadSignal? = null
-    private var cachedEntropySignal: EntropyKalmanSignal? = null
-    private var cachedEmaAdxSignal: EmaAdxRsiSignal? = null
     private val researchShadowState = ZuhriShadowCoordinator.ResearchShadowState()
     private var lastNotifiedResearchKey: String? = null
     private var lastEngineEvalBasisOffset = 0.0
@@ -1130,17 +1090,17 @@ class ZuhriRepository(
                 else -> SystemState.ACTIVE
             }
 
-            var activeSig = curr.activeSignal?.takeIf {
+            val activeSig = curr.activeSignal?.takeIf {
                 it.expiresAtMs > nowMs && (it.status == SignalStatus.ACTIVE || it.status == SignalStatus.EXECUTED)
             }
-            var zfDiagnosticNote = if (activeSig != null) {
-                "ZF-Core aktif: ${activeSig.direction.label} Playbook ${activeSig.playbook.code}."
+            val zfDiagnosticNote = if (activeSig != null) {
+                "Sinyal H1 V2 aktif: ${activeSig.direction.label} (${activeSig.playbook.code})."
             } else if (!gate.passed) {
                 gate.blockingReasons.firstOrNull() ?: "Filter proteksi menahan entry baru."
             } else if (activeRegime == MarketRegime.TRANSITION) {
                 "Rezim TRANSISI (histeresis ${pendingRegimeStreak.coerceAtMost(ZfCoreEngine.HYSTERESIS_BARS_REQUIRED)}/${ZfCoreEngine.HYSTERESIS_BARS_REQUIRED}) — entry baru ditahan."
             } else {
-                "Memindai setup candle M15…"
+                "Memindai 11 mesin ortogonal & riset H1 V2/V3…"
             }
 
             val freshSmt = if (curr.macro.dxyCandles.size >= 24 && evalM15.size >= 24) {
@@ -1148,185 +1108,19 @@ class ZuhriRepository(
             } else curr.macro.smtDivergence
             val freshMacro = curr.macro.copy(smtDivergence = freshSmt)
 
-            val latestClosedM15Bar = evalM15.lastOrNull()
-            val latestClosedM15Ts = latestClosedM15Bar?.timestampMs ?: 0L
-            val isNewClosedM15ForZf = latestClosedM15Ts > 0L && latestClosedM15Ts != lastZfEntryEvalBarTs
-            if (systemState == SystemState.ACTIVE && effectiveQuote != null && activeSig == null && isNewClosedM15ForZf) {
-                lastZfEntryEvalBarTs = latestClosedM15Ts
-                val zfEval = ZfCoreEngine.evaluatePlaybooksWithReason(
-                    nowMs = nowMs,
-                    quote = effectiveQuote,
-                    candlesM15 = evalM15,
-                    indicators = indicators,
-                    stress = stress,
-                    momentum = momentum,
-                    regime = activeRegime,
-                    session = session,
-                    smt = freshSmt,
-                    gate = gate,
-                    config = config
-                )
-                zfDiagnosticNote = zfEval.diagnosticNote
-                val candidate = zfEval.signal
-                if (candidate != null) {
-                    val (isLate, lateReason) = MarketGuards.isSignalDeliveryExpired(
-                        signalTimestampMs = candidate.timestampMs,
-                        nowMs = System.currentTimeMillis(),
-                        entryPrice = candidate.entryPrice,
-                        stopLoss = candidate.stopLoss,
-                        livePrice = effectiveQuote.mid
-                    )
-                    if (!BacktestEngine.isEngineBacktestVerified("ZF-Core")) {
-                        zfDiagnosticNote = "ZF-Core ditahan (shadow): mesin belum masuk simulasi BacktestEngine utama."
-                        logAudit("GATE", "ZF-Core Shadow Hold", zfDiagnosticNote)
-                    } else if (isLate) {
-                        zfDiagnosticNote = lateReason ?: "Sinyal ZF-Core kedaluwarsa karena terlambat/bergeser."
-                        logAudit("GATE", "Sinyal ZF-Core Kedaluwarsa", zfDiagnosticNote)
-                    } else {
-                        val insertedId = withContext(Dispatchers.IO) {
-                            database.signalDao().insertIfAbsent(SignalEntity.fromDomain(candidate))
-                        }
-                        if (insertedId != -1L) {
-                            activeSig = candidate
-                            entryEquityMap[candidate.idempotencyKey] = config.equityUsd
-                            persistRuntimeStateLocked()
-                            logAudit(
-                                "SIGNAL",
-                                "Sinyal ${candidate.direction.label} · Playbook ${candidate.playbook.code}",
-                                String.format(
-                                    Locale.US,
-                                    "Entry %.2f | SL %.2f | TP1 %.2f | Net RR %.2fR",
-                                    candidate.entryPrice, candidate.stopLoss, candidate.tp1Price, candidate.netRr
-                                )
-                            )
-                            if (config.notifyOnSignal && !config.muteM15V1Alerts) {
-                                notifier.notifyNewSignal(
-                                    signal = candidate,
-                                    priceOffsetUsd = config.brokerPriceOffsetUsd,
-                                    isPaxgFailover = effectiveQuote?.source == FeedSource.BINANCE_PAXG,
-                                    isEstimatedSpread = effectiveQuote?.isEstimatedSpread == true
-                                )
-                            }
-                        }
-                    }
-                }
-            } else if (systemState == SystemState.ACTIVE && effectiveQuote != null && activeSig == null && !isNewClosedM15ForZf) {
-                zfDiagnosticNote = "Menunggu penutupan candle M15 berikutnya (paritas live = backtest)."
-            }
-
             val quoteForEngines = effectiveQuote ?: quote
             val computedKeyLevels = indBundle.keyLevels
             val extraCostPerOz = config.slippageBufferUsd + config.commissionRtPerLot / config.contractSizeOz.coerceAtLeast(1.0)
             val currentMid = quoteForEngines?.mid ?: evalM15.lastOrNull()?.close ?: 0.0
             val shouldEvalCompanions = lastEngineEvalBarTs == 0L ||
                 isNewM15Bar ||
-                cachedVortexSignal == null ||
-                cachedChronoSignal == null ||
-                cachedRelValSignal == null ||
-                cachedEntropySignal == null ||
+                researchShadowState.cachedTournamentSignals.isEmpty() ||
                 freshMacro.updatedAtMs != lastEngineEvalMacroTs ||
                 abs(calM15.offsetUsd - lastEngineEvalBasisOffset) >= 0.50 ||
                 abs(currentMid - lastEngineEvalMid) >= 0.75 ||
                 (nowMs - lastEngineEvalAtMs) >= 30_000L
 
-            val apexSignal = if (shouldEvalCompanions) {
-                ApexQuantEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    candlesH1 = evalH1,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedApexSignal = it }
-            } else cachedApexSignal
-            val stratSignal = if (shouldEvalCompanions) {
-                StratStructEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    candlesH1 = evalH1,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedStratSignal = it }
-            } else cachedStratSignal
-            val pulseSignal = if (shouldEvalCompanions) {
-                PulseVolEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    candlesH1 = evalH1,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedPulseSignal = it }
-            } else cachedPulseSignal
-            val prevMacro = cachedMacroSignal
-            val macroSignal = if (shouldEvalCompanions || prevMacro == null) {
-                MacroIntermarketEngine.evaluate(
-                    nowMs = nowMs,
-                    macro = freshMacro,
-                    quote = quoteForEngines,
-                    atrM5 = atrM5,
-                    session = session
-                ).also { cachedMacroSignal = it }
-            } else prevMacro
-            val spectraSignal = if (shouldEvalCompanions) {
-                SpectraQuantEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    candlesH1 = evalH1,
-                    candlesM5 = evalM5,
-                    keyLevels = computedKeyLevels,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedSpectraSignal = it }
-            } else cachedSpectraSignal
-            val vortexSignal = if (shouldEvalCompanions) {
-                VortexMicroEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedVortexSignal = it }
-            } else cachedVortexSignal
-            val chronoSignal = if (shouldEvalCompanions) {
-                ChronoFixEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    asianHigh = computedKeyLevels?.asianHigh ?: 0.0,
-                    asianLow = computedKeyLevels?.asianLow ?: 0.0,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedChronoSignal = it }
-            } else cachedChronoSignal
-            val prevRelVal = cachedRelValSignal
-            val relValSignal = if (shouldEvalCompanions || prevRelVal == null) {
-                RelValSpreadEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    macro = freshMacro,
-                    basisOffsetUsd = calM15.offsetUsd,
-                    basisAnomalySkipped = calM15.wasSkippedAnomaly,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedRelValSignal = it }
-            } else prevRelVal
-            val prevEntropy = cachedEntropySignal
-            val entropySignal = if (shouldEvalCompanions || prevEntropy == null) {
-                EntropyKalmanEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedEntropySignal = it }
-            } else prevEntropy
-            val prevEmaAdx = cachedEmaAdxSignal
-            val emaAdxSignal = if (shouldEvalCompanions || prevEmaAdx == null) {
-                EmaAdxRsiEngine.evaluate(
-                    nowMs = nowMs,
-                    quote = quoteForEngines,
-                    candlesM15 = evalM15,
-                    extraCostPerOzUsd = extraCostPerOz
-                ).also { cachedEmaAdxSignal = it }
-            } else prevEmaAdx
-
-            // Evaluate Orthogonal V2 (7) & Academic V3 (3) outside suspend CFG bloat
+            // Evaluate 11 new orthogonal engines + Orthogonal V2 (7) & Academic V3 (3) + H1 Core-4
             val researchOut = ZuhriShadowCoordinator.evaluateResearchShadow(
                 state = researchShadowState,
                 warmupH1Cache = warmupH1Cache,
@@ -1361,20 +1155,13 @@ class ZuhriRepository(
             val adaptiveMultipliers = AdaptiveWeightTracker.multipliers(blendedWeightStats)
             val isPaxgFailover = quote?.source == FeedSource.BINANCE_PAXG || m15Source == FeedSource.BINANCE_PAXG
             val confluence = DualEngineConfluence.compare(
-                mainSignal = activeSig,
+                tournamentSignals = tournamentSignals,
+                activeSignal = activeSig,
                 mainHtfBias = indicators.htfBias,
-                companion = apexSignal,
-                thirdEngine = stratSignal,
-                fourthEngine = pulseSignal,
-                fifthEngine = macroSignal,
+                orthogonalV2Signals = v2Signals,
+                academicV3Signals = v3Signals,
                 regime = activeRegime,
                 adaptiveMultipliers = adaptiveMultipliers,
-                sixthEngine = spectraSignal,
-                seventhEngine = vortexSignal,
-                eighthEngine = chronoSignal,
-                ninthEngine = relValSignal,
-                tenthEngine = entropySignal,
-                eleventhEngine = emaAdxSignal,
                 isPaxgFailover = isPaxgFailover
             )
 
@@ -1383,15 +1170,7 @@ class ZuhriRepository(
                 refDir = refDir,
                 activeSig = activeSig,
                 anchorQuote = effectiveQuote,
-                apexSignal = apexSignal,
-                stratSignal = stratSignal,
-                pulseSignal = pulseSignal,
-                spectraSignal = spectraSignal,
-                vortexSignal = vortexSignal,
-                chronoSignal = chronoSignal,
-                relValSignal = relValSignal,
-                entropySignal = entropySignal,
-                emaAdxSignal = emaAdxSignal
+                tournamentSignals = tournamentSignals
             )
 
             val globalSafety = MarketGuards.evaluateGlobalAlertSafety(
@@ -1430,29 +1209,19 @@ class ZuhriRepository(
                 config = config
             )
             val inFridayPreClose = MarketSessionClock.isFridayPreClose(nowMs) || MarketSessionClock.isWeekendClosed(nowMs)
-            val v1OpposesV2 = ZuhriSignalCoordinator.hasOpposingV1Direction(
+            val opposesV2 = ZuhriSignalCoordinator.hasOpposingDirection(
                 v2LivePlan = v2LivePlan,
-                activeSig = activeSig,
-                apexSignal = apexSignal,
-                stratSignal = stratSignal,
-                pulseSignal = pulseSignal,
-                macroSignal = macroSignal,
-                spectraSignal = spectraSignal,
-                vortexSignal = vortexSignal,
-                chronoSignal = chronoSignal,
-                relValSignal = relValSignal,
-                entropySignal = entropySignal,
-                emaAdxSignal = emaAdxSignal
+                tournamentSignals = tournamentSignals
             )
 
             if (researchOut.auditLogDetail != null) {
-                if (researchOut.hasCoreV2Actionable && globalSafety.isSafeForConfluenceAlert && !v1OpposesV2) {
+                if (researchOut.hasCoreV2Actionable && globalSafety.isSafeForConfluenceAlert && !opposesV2) {
                     logAudit("SIGNAL", "[V2 H1 LIVE] $researchConsensusLabel", researchOut.auditLogDetail)
                 } else {
                     logAudit("INFO", "[RISET H1] $researchConsensusLabel", researchOut.auditLogDetail)
                 }
             }
-            if (globalSafety.isSafeForConfluenceAlert && !inFridayPreClose && !v1OpposesV2 &&
+            if (globalSafety.isSafeForConfluenceAlert && !inFridayPreClose && !opposesV2 &&
                 v2LivePlan != null && researchOut.notifyKey != null &&
                 researchOut.notifyKey != lastNotifiedResearchKey
             ) {
@@ -1538,17 +1307,7 @@ class ZuhriRepository(
                 (nowMs - lastConfluenceAlertAtMs) >= 10L * 60_000L
             val hasBacktestedVoter = ZuhriRepositoryHelpers.hasBacktestedConfluenceVoter(
                 targetDir = confluence.direction,
-                activeSig = activeSig,
-                apexSignal = apexSignal,
-                stratSignal = stratSignal,
-                pulseSignal = pulseSignal,
-                macroSignal = macroSignal,
-                spectraSignal = spectraSignal,
-                vortexSignal = vortexSignal,
-                chronoSignal = chronoSignal,
-                relValSignal = relValSignal,
-                entropySignal = entropySignal,
-                emaAdxSignal = emaAdxSignal
+                tournamentSignals = tournamentSignals
             )
             var runtimeDirty = isNewM15Bar
             if (confluence.isEligibleForLiveAlert(minReq) &&
@@ -1570,28 +1329,19 @@ class ZuhriRepository(
                 )
                 logAudit("CONFLUENCE", confLog.title, confLog.detail)
                 val allowConfluenceAlert = activeRegime != MarketRegime.TRANSITION
-                if (config.notifyOnConfluence && !config.muteM15V1Alerts && allowConfluenceAlert) {
+                if (config.notifyOnConfluence && allowConfluenceAlert) {
                     notifier.notifyDualConfluence(
-                        mainSignal = activeSig,
-                        companion = apexSignal,
-                        thirdEngine = stratSignal,
-                        fourthEngine = pulseSignal,
-                        fifthEngine = macroSignal,
                         comparison = confluence,
-                        sixthEngine = spectraSignal,
+                        tournamentSignals = tournamentSignals,
+                        mainSignal = activeSig,
                         priceOffsetUsd = config.brokerPriceOffsetUsd,
-                        seventhEngine = vortexSignal,
-                        eighthEngine = chronoSignal,
-                        ninthEngine = relValSignal,
-                        tenthEngine = entropySignal,
-                        eleventhEngine = emaAdxSignal,
                         overrideEntry = refEntry,
                         overrideSl = refSl,
                         overrideTp1 = refTp1,
                         isEstimatedSpread = quoteForEngines?.isEstimatedSpread == true
                     )
                 }
-                if (config.voiceAlertOnConfluence && !config.muteM15V1Alerts && allowConfluenceAlert && !isQuietNow) {
+                if (config.voiceAlertOnConfluence && allowConfluenceAlert && !isQuietNow) {
                     notifier.speakConfluence(activeSig, confluence)
                 }
                 if (activeShadows.size < 3 &&
@@ -1601,17 +1351,7 @@ class ZuhriRepository(
                     val realisticEntry = if (refDir == SignalDirection.BUY) effectiveQuote.ask else effectiveQuote.bid
                     val participants = ZuhriSignalCoordinator.collectConfluenceParticipants(
                         refDir = refDir,
-                        activeSig = activeSig,
-                        apexSignal = apexSignal,
-                        stratSignal = stratSignal,
-                        pulseSignal = pulseSignal,
-                        macroSignal = macroSignal,
-                        spectraSignal = spectraSignal,
-                        vortexSignal = vortexSignal,
-                        chronoSignal = chronoSignal,
-                        relValSignal = relValSignal,
-                        entropySignal = entropySignal,
-                        emaAdxSignal = emaAdxSignal
+                        tournamentSignals = tournamentSignals
                     )
                     activeShadows.add(
                         ShadowPositionRecord(
@@ -1635,18 +1375,6 @@ class ZuhriRepository(
                     extraCostPerOz = extraCostPerOz,
                     nowMs = nowMs,
                     session = session,
-                    atrM15 = atrM15,
-                    activeSig = activeSig,
-                    apexSignal = apexSignal,
-                    stratSignal = stratSignal,
-                    pulseSignal = pulseSignal,
-                    macroSignal = macroSignal,
-                    spectraSignal = spectraSignal,
-                    vortexSignal = vortexSignal,
-                    chronoSignal = chronoSignal,
-                    relValSignal = relValSignal,
-                    entropySignal = entropySignal,
-                    emaAdxSignal = emaAdxSignal,
                     bocpdSignal = bocpdSignal,
                     tournamentSignals = tournamentSignals
                 )
@@ -1685,16 +1413,6 @@ class ZuhriRepository(
                 session = session,
                 gate = gate,
                 activeSignal = activeSig,
-                apexSignal = apexSignal,
-                stratSignal = stratSignal,
-                pulseSignal = pulseSignal,
-                macroSignal = macroSignal,
-                spectraSignal = spectraSignal,
-                vortexSignal = vortexSignal,
-                chronoSignal = chronoSignal,
-                relValSignal = relValSignal,
-                entropySignal = entropySignal,
-                emaAdxSignal = emaAdxSignal,
                 orthogonalV2Signals = v2Signals,
                 academicV3Signals = v3Signals,
                 h1CoreVerdict = h1CoreVerdict,
@@ -1801,20 +1519,8 @@ class ZuhriRepository(
         extraCostPerOz: Double,
         nowMs: Long,
         session: MarketSession,
-        atrM15: Double,
-        activeSig: TradingSignal?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        macroSignal: com.example.core.MacroEngineSignal,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal,
         bocpdSignal: com.example.core.BocpdHawkesSignal?,
-        tournamentSignals: List<com.example.core.ChallengerSignal>
+        tournamentSignals: List<ChallengerSignal>
     ): Boolean {
         var runtimeDirty = false
         var confStatsDirty = false
@@ -1880,18 +1586,7 @@ class ZuhriRepository(
             extraCostPerOz = extraCostPerOz,
             nowMs = nowMs,
             session = session,
-            atrM15 = atrM15,
-            activeSig = activeSig,
-            apexSignal = apexSignal,
-            stratSignal = stratSignal,
-            pulseSignal = pulseSignal,
-            macroSignal = macroSignal,
-            spectraSignal = spectraSignal,
-            vortexSignal = vortexSignal,
-            chronoSignal = chronoSignal,
-            relValSignal = relValSignal,
-            entropySignal = entropySignal,
-            emaAdxSignal = emaAdxSignal
+            tournamentSignals = tournamentSignals
         )
         soloEngineStats = soloResult.updatedStats
         if (soloResult.runtimeDirty) runtimeDirty = true

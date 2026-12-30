@@ -92,7 +92,7 @@ fun ForensicDiagnosticsCard(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Paritas aktif: Swap Rabu 3× · Lock Jumat 16:00 ET · Simulasi BE terpisah V1/V2/V3.",
+            text = "Paritas aktif: Swap Rabu 3× · Lock Jumat 16:00 ET · Simulasi BE terpisah V2/V3/Ortogonal.",
             style = MaterialTheme.typography.labelSmall,
             color = IceCyan
         )
@@ -110,7 +110,7 @@ fun ForensicDiagnosticsCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "BE Selektif V1 (Nonaktif PULSE-V & ENTROPY-K)",
+                    text = "BE Selektif (Nonaktif PULSE-V V2 & ENTROPY-K V2)",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -320,7 +320,7 @@ fun ForensicDiagnosticsCard(
                             Icon(Icons.Rounded.Science, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Matriks Korelasi V1/V2/V3 (${forensicSummary.familyCorrelations.size} grup)",
+                                text = "Matriks Korelasi V2/V3/Ortogonal (${forensicSummary.familyCorrelations.size} grup)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ChampagneGold,
                                 fontWeight = FontWeight.SemiBold
@@ -393,7 +393,7 @@ fun ForensicDiagnosticsCard(
         } else {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Jalankan backtest di atas untuk menghitung role mesin, 2× cost, Top-3 removal, dan korelasi V1/V2/V3.",
+                text = "Jalankan backtest di atas untuk menghitung role mesin, 2× cost, Top-3 removal, dan korelasi V2/V3/Ortogonal.",
                 style = MaterialTheme.typography.labelSmall,
                 color = InkTertiary
             )

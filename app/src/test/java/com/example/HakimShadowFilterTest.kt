@@ -17,11 +17,10 @@ class HakimShadowFilterTest {
 
     @Test
     fun correlatedEnginesInSameFamily_countAsSingleVote() {
-        // 3 correlated TREND_STRUCT engines voting BUY must count as only 1 family vote (< min 2 families)
+        // 2 correlated CHANGE_POINT engines voting BUY must count as only 1 family vote (< min 2 families)
         val votes = listOf(
-            HakimEngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 82, sampleCountN = 50, rawExpectancyR = 0.40),
-            HakimEngineVote("STRAT-X", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 78, sampleCountN = 50, rawExpectancyR = 0.35),
-            HakimEngineVote("EMAX-17", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 80, sampleCountN = 50, rawExpectancyR = 0.38),
+            HakimEngineVote("BOCPD-H", StrategyFamily.CHANGE_POINT, SignalDirection.BUY, 82, sampleCountN = 50, rawExpectancyR = 0.40),
+            HakimEngineVote("CUSUM-SPRT", StrategyFamily.CHANGE_POINT, SignalDirection.BUY, 78, sampleCountN = 50, rawExpectancyR = 0.35),
         )
 
         val verdict = HakimShadowFilter.evaluate(
@@ -41,9 +40,9 @@ class HakimShadowFilterTest {
     @Test
     fun internalFamilyConflict_neutralizesFamilyVote() {
         val votes = listOf(
-            HakimEngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 80),
-            HakimEngineVote("STRAT-X", StrategyFamily.TREND_STRUCT, SignalDirection.SELL, 80),
-            HakimEngineVote("ZF-Core", StrategyFamily.STAT_MR, SignalDirection.BUY, 85),
+            HakimEngineVote("BOCPD-H", StrategyFamily.CHANGE_POINT, SignalDirection.BUY, 80),
+            HakimEngineVote("CUSUM-SPRT", StrategyFamily.CHANGE_POINT, SignalDirection.SELL, 80),
+            HakimEngineVote("DFA-OU", StrategyFamily.FRACTAL_MR, SignalDirection.BUY, 85),
         )
 
         val verdict = HakimShadowFilter.evaluate(
@@ -62,8 +61,8 @@ class HakimShadowFilterTest {
     @Test
     fun costToSlRatio_rejectsAboveThresholdAndNonFinite() {
         val twoFamiliesBuy = listOf(
-            HakimEngineVote("ZF-Core", StrategyFamily.STAT_MR, SignalDirection.BUY, 85, sampleCountN = 60, rawExpectancyR = 0.4),
-            HakimEngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 82, sampleCountN = 60, rawExpectancyR = 0.4),
+            HakimEngineVote("DFA-OU", StrategyFamily.FRACTAL_MR, SignalDirection.BUY, 85, sampleCountN = 60, rawExpectancyR = 0.4),
+            HakimEngineVote("BOCPD-H", StrategyFamily.CHANGE_POINT, SignalDirection.BUY, 82, sampleCountN = 60, rawExpectancyR = 0.4),
         )
 
         // 1.21 / 8.0 = 0.15125 > 0.15 -> REJECT
@@ -116,8 +115,8 @@ class HakimShadowFilterTest {
     @Test
     fun closedBarRegimeGate_waitsOnUnclosedOrChoppyMarket() {
         val twoFamiliesBuy = listOf(
-            HakimEngineVote("ZF-Core", StrategyFamily.STAT_MR, SignalDirection.BUY, 85),
-            HakimEngineVote("MACRO-X", StrategyFamily.MACRO_RELVAL, SignalDirection.BUY, 80),
+            HakimEngineVote("DFA-OU", StrategyFamily.FRACTAL_MR, SignalDirection.BUY, 85),
+            HakimEngineVote("EVT-GPD", StrategyFamily.TAIL_MICRO, SignalDirection.BUY, 80),
         )
 
         val unclosed = HakimShadowFilter.evaluate(
@@ -144,8 +143,8 @@ class HakimShadowFilterTest {
     @Test
     fun sweepCostThresholds_compares010_015_020At1xAnd2x() {
         val twoFamiliesBuy = listOf(
-            HakimEngineVote("ZF-Core", StrategyFamily.STAT_MR, SignalDirection.BUY, 85, sampleCountN = 50, rawExpectancyR = 0.30),
-            HakimEngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, SignalDirection.BUY, 82, sampleCountN = 50, rawExpectancyR = 0.25),
+            HakimEngineVote("DFA-OU", StrategyFamily.FRACTAL_MR, SignalDirection.BUY, 85, sampleCountN = 50, rawExpectancyR = 0.30),
+            HakimEngineVote("THEIL-S", StrategyFamily.NONPARAM_TREND, SignalDirection.BUY, 82, sampleCountN = 50, rawExpectancyR = 0.25),
         )
         val candidates = listOf(
             HakimTradeCandidate(twoFamiliesBuy, costPerOzUsd = 0.50, slDistancePrice = 10.0, closedBarRegime = MarketRegime.TRENDING, grossR = 1.5), // ratio 0.05 (1x), 0.10 (2x)

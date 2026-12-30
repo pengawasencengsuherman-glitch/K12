@@ -8,9 +8,18 @@ enum class ConfluenceStatus(val label: String, val shortLabel: String) {
     CONFLUENCE_SELL("KONFLUENSI SEARAH · SELL", "SEARAH SELL"),
     CONFLICT("ARAH BERLAWANAN", "KONFLIK"),
     ALIGNED_BIAS_WAIT("BIAS SEARAH (TUNGGU KONFIRMASI)", "BIAS SEARAH"),
-    SINGLE_MAIN("SINYAL ZF-CORE SAJA", "ZF SAJA"),
-    SINGLE_COMPANION("SINYAL PENDAMPING SAJA", "PENDAMPING"),
+    SINGLE_MAIN("SINYAL H1 V2 AKTIF", "H1 V2"),
+    SINGLE_COMPANION("SINYAL ORTOGONAL TUNGGAL", "TUNGGAL"),
     NEUTRAL_WAIT("MENUNGGU SINYAL", "NETRAL")
+}
+
+enum class StrategyFamily(val label: String) {
+    CHANGE_POINT("Change-Point/CUSUM"),
+    FRACTAL_MR("Fraktal/VR"),
+    TAIL_MICRO("EVT/VPIN"),
+    MARKOV_STATE("HMM/Markov"),
+    SPECTRAL_ENTROPY("DFT/Entropi"),
+    NONPARAM_TREND("Theil-Sen/τ")
 }
 
 @Immutable
@@ -18,27 +27,19 @@ data class DualEngineComparison(
     val status: ConfluenceStatus = ConfluenceStatus.NEUTRAL_WAIT,
     val direction: SignalDirection? = null,
     val pairIdempotencyKey: String? = null,
-    val mainLabel: String = "MENUNGGU",
-    val companionLabel: String = "NETRAL",
-    val stratLabel: String = "NETRAL",
-    val pulseLabel: String = "NETRAL",
-    val macroLabel: String = "NETRAL",
-    val spectraLabel: String = "NETRAL",
-    val vortexLabel: String = "NETRAL",
-    val chronoLabel: String = "OFFLINE",
-    val relValLabel: String = "OFFLINE",
-    val entropyLabel: String = "OFFLINE",
-    val emaAdxLabel: String = "OFFLINE",
+    val engineLabels: Map<String, String> = emptyMap(),
     val agreementCount: Int = 0,
     val totalEngines: Int = 11,
     val weightedConfidencePct: Int = 0,
     val familyCount: Int = 0,
-    val totalFamilies: Int = 7,
+    val totalFamilies: Int = 6,
     val calibratedEdgeScore: Int = 0,
     val sameFamilyDampened: Boolean = false,
     val dissentCount: Int = 0,
     val paxgBasisHaircutApplied: Boolean = false,
-    val summary: String = "Membandingkan 11 mesin (7 keluarga strategi): ZF-Core, APEX-Q, STRAT-X, PULSE-V, MACRO-X, SPECTRA-Z, VORTEX-M, CHRONO-F, RELVAL-G, ENTROPY-K, dan EMAX-17."
+    val v2Summary: String = "",
+    val v3Summary: String = "",
+    val summary: String = "Membandingkan 11 mesin ortogonal baru (6 keluarga statistik) & riset H1 V2/V3."
 ) {
     val isStrongConfluence: Boolean
         get() = status == ConfluenceStatus.CONFLUENCE_BUY || status == ConfluenceStatus.CONFLUENCE_SELL
@@ -48,271 +49,191 @@ data class DualEngineComparison(
             agreementCount >= minRequiredAgreement.coerceIn(2, 11) &&
             familyCount >= 2
 
-    val isTripleConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 3
-
-    val isQuadConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 4
-
-    val isPentaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 5
-
-    val isHexaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 6
-
-    val isHeptaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 7
-
-    val isOctaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 8
-
-    val isNonaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 9
-
-    val isDecaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 10
-
-    val isUndecaConfluence: Boolean
-        get() = isStrongConfluence && agreementCount >= 11
-}
-
-enum class StrategyFamily(val label: String) {
-    STAT_MR("Statistik/MR"),
-    TREND_STRUCT("Tren/Struktur"),
-    VOL_PULSE("Volatilitas/FVG"),
-    MACRO_RELVAL("Makro/RelVal"),
-    AUCTION_MICRO("Lelang/Mikro"),
-    SESSION_FIX("Sesi/Fix"),
-    ENTROPY_INFO("Entropi/Kalman")
+    val isTripleConfluence: Boolean get() = isStrongConfluence && agreementCount >= 3
+    val isQuadConfluence: Boolean get() = isStrongConfluence && agreementCount >= 4
+    val isPentaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 5
+    val isHexaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 6
+    val isHeptaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 7
+    val isOctaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 8
+    val isNonaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 9
+    val isDecaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 10
+    val isUndecaConfluence: Boolean get() = isStrongConfluence && agreementCount >= 11
 }
 
 object DualEngineConfluence {
 
     const val PAXG_BASIS_HAIRCUT_FACTOR = 0.85
 
+    fun familyFor(engineId: String): StrategyFamily = when (engineId) {
+        BocpdHawkesEngine.ENGINE_ID, CusumSprtEngine.ENGINE_ID -> StrategyFamily.CHANGE_POINT
+        DfaOuEngine.ENGINE_ID, VarianceRatioEngine.ENGINE_ID -> StrategyFamily.FRACTAL_MR
+        EvtGpdEngine.ENGINE_ID, VpinKyleEngine.ENGINE_ID -> StrategyFamily.TAIL_MICRO
+        HmmFilterEngine.ENGINE_ID, MarkovChainEngine.ENGINE_ID -> StrategyFamily.MARKOV_STATE
+        GoertzelCycleEngine.ENGINE_ID, PermEntropyEngine.ENGINE_ID -> StrategyFamily.SPECTRAL_ENTROPY
+        TheilSenEngine.ENGINE_ID -> StrategyFamily.NONPARAM_TREND
+        else -> StrategyFamily.CHANGE_POINT
+    }
+
+    private fun baseWeightFor(engineId: String, regime: MarketRegime): Double = when (regime) {
+        MarketRegime.TRENDING -> when (engineId) {
+            BocpdHawkesEngine.ENGINE_ID -> 0.12
+            CusumSprtEngine.ENGINE_ID -> 0.12
+            TheilSenEngine.ENGINE_ID -> 0.13
+            HmmFilterEngine.ENGINE_ID -> 0.11
+            MarkovChainEngine.ENGINE_ID -> 0.09
+            DfaOuEngine.ENGINE_ID -> 0.08
+            VarianceRatioEngine.ENGINE_ID -> 0.08
+            GoertzelCycleEngine.ENGINE_ID -> 0.07
+            PermEntropyEngine.ENGINE_ID -> 0.07
+            EvtGpdEngine.ENGINE_ID -> 0.07
+            VpinKyleEngine.ENGINE_ID -> 0.06
+            else -> 0.09
+        }
+        MarketRegime.RANGING -> when (engineId) {
+            DfaOuEngine.ENGINE_ID -> 0.13
+            VarianceRatioEngine.ENGINE_ID -> 0.12
+            GoertzelCycleEngine.ENGINE_ID -> 0.11
+            EvtGpdEngine.ENGINE_ID -> 0.11
+            VpinKyleEngine.ENGINE_ID -> 0.09
+            PermEntropyEngine.ENGINE_ID -> 0.09
+            MarkovChainEngine.ENGINE_ID -> 0.08
+            HmmFilterEngine.ENGINE_ID -> 0.08
+            BocpdHawkesEngine.ENGINE_ID -> 0.07
+            CusumSprtEngine.ENGINE_ID -> 0.06
+            TheilSenEngine.ENGINE_ID -> 0.06
+            else -> 0.09
+        }
+        MarketRegime.EARLY_EXPANSION -> when (engineId) {
+            BocpdHawkesEngine.ENGINE_ID -> 0.14
+            CusumSprtEngine.ENGINE_ID -> 0.13
+            HmmFilterEngine.ENGINE_ID -> 0.11
+            TheilSenEngine.ENGINE_ID -> 0.10
+            VpinKyleEngine.ENGINE_ID -> 0.09
+            PermEntropyEngine.ENGINE_ID -> 0.08
+            MarkovChainEngine.ENGINE_ID -> 0.08
+            VarianceRatioEngine.ENGINE_ID -> 0.08
+            DfaOuEngine.ENGINE_ID -> 0.07
+            EvtGpdEngine.ENGINE_ID -> 0.06
+            GoertzelCycleEngine.ENGINE_ID -> 0.06
+            else -> 0.09
+        }
+        MarketRegime.CHOPPY -> when (engineId) {
+            PermEntropyEngine.ENGINE_ID -> 0.13
+            EvtGpdEngine.ENGINE_ID -> 0.12
+            VpinKyleEngine.ENGINE_ID -> 0.11
+            DfaOuEngine.ENGINE_ID -> 0.10
+            VarianceRatioEngine.ENGINE_ID -> 0.10
+            HmmFilterEngine.ENGINE_ID -> 0.09
+            MarkovChainEngine.ENGINE_ID -> 0.08
+            BocpdHawkesEngine.ENGINE_ID -> 0.08
+            GoertzelCycleEngine.ENGINE_ID -> 0.07
+            CusumSprtEngine.ENGINE_ID -> 0.06
+            TheilSenEngine.ENGINE_ID -> 0.06
+            else -> 0.09
+        }
+        MarketRegime.TRANSITION -> when (engineId) {
+            BocpdHawkesEngine.ENGINE_ID -> 0.11
+            CusumSprtEngine.ENGINE_ID -> 0.10
+            DfaOuEngine.ENGINE_ID -> 0.10
+            VarianceRatioEngine.ENGINE_ID -> 0.09
+            HmmFilterEngine.ENGINE_ID -> 0.10
+            MarkovChainEngine.ENGINE_ID -> 0.09
+            TheilSenEngine.ENGINE_ID -> 0.09
+            EvtGpdEngine.ENGINE_ID -> 0.08
+            VpinKyleEngine.ENGINE_ID -> 0.08
+            GoertzelCycleEngine.ENGINE_ID -> 0.08
+            PermEntropyEngine.ENGINE_ID -> 0.08
+            else -> 0.09
+        }
+    }
+
+    private fun isEngineOnline(sig: ChallengerSignal): Boolean =
+        sig.gateReason != "WARMUP" && sig.gateReason != "STANDBY" && sig.gateReason != "OFFLINE"
+
+    private data class EngineVote(
+        val id: String,
+        val name: String,
+        val family: StrategyFamily,
+        val dir: SignalDirection,
+        val key: String,
+        val detail: String,
+        val weight: Double,
+        val convictionPct: Int
+    )
+
     fun compare(
-        mainSignal: TradingSignal?,
-        mainHtfBias: String,
-        companion: ApexQuantSignal?,
-        thirdEngine: StratStructSignal? = null,
-        fourthEngine: PulseVolSignal? = null,
-        fifthEngine: MacroEngineSignal? = null,
+        tournamentSignals: List<ChallengerSignal>,
+        activeSignal: TradingSignal? = null,
+        mainHtfBias: String = "NETRAL",
+        orthogonalV2Signals: List<OrthogonalEngineSignal> = emptyList(),
+        academicV3Signals: List<AcademicEngineSignal> = emptyList(),
         regime: MarketRegime = MarketRegime.TRANSITION,
         adaptiveMultipliers: Map<String, Double> = emptyMap(),
-        sixthEngine: SpectraQuantSignal? = null,
-        seventhEngine: VortexMicroSignal? = null,
-        eighthEngine: ChronoFixSignal? = null,
-        ninthEngine: RelValSpreadSignal? = null,
-        tenthEngine: EntropyKalmanSignal? = null,
-        eleventhEngine: EmaAdxRsiSignal? = null,
         isPaxgFailover: Boolean = false
     ): DualEngineComparison {
-        val apexDir = when {
-            companion == null || !companion.isActionable -> null
-            companion.direction == ApexDirection.BUY -> SignalDirection.BUY
-            companion.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val stratDir = when {
-            thirdEngine == null || !thirdEngine.isActionable -> null
-            thirdEngine.direction == ApexDirection.BUY -> SignalDirection.BUY
-            thirdEngine.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val pulseDir = when {
-            fourthEngine == null || !fourthEngine.isActionable -> null
-            fourthEngine.direction == ApexDirection.BUY -> SignalDirection.BUY
-            fourthEngine.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val macroValid = fifthEngine?.takeIf {
-            !it.summary.startsWith("MACRO-X menunggu data", ignoreCase = true) &&
-                !it.isMacroStale
-        }
-        val macroOnline = macroValid != null
-        val macroDir = when {
-            macroValid == null || !macroValid.isActionable -> null
-            macroValid.direction == ApexDirection.BUY -> SignalDirection.BUY
-            macroValid.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val spectraDir = when {
-            sixthEngine == null || !sixthEngine.isActionable -> null
-            sixthEngine.direction == ApexDirection.BUY -> SignalDirection.BUY
-            sixthEngine.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val vortexDir = when {
-            seventhEngine == null || !seventhEngine.isActionable -> null
-            seventhEngine.direction == ApexDirection.BUY -> SignalDirection.BUY
-            seventhEngine.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        // Honest offline exclusion: CHRONO-F outside prime LDN/NY hours, RELVAL-G with <2 real feeds,
-        // and ENTROPY-K in STANDBY (insufficient closed M15 bars or near-zero ATR).
-        val chronoValid = eighthEngine?.takeIf { it.isPrimeWindow }
-        val chronoOnline = chronoValid != null
-        val chronoDir = when {
-            chronoValid == null || !chronoValid.isActionable -> null
-            chronoValid.direction == ApexDirection.BUY -> SignalDirection.BUY
-            chronoValid.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val relValValid = ninthEngine?.takeIf {
-            it.onlineInputs >= 2 && !it.isMacroStale
-        }
-        val relValOnline = relValValid != null
-        val relValDir = when {
-            relValValid == null || !relValValid.isActionable -> null
-            relValValid.direction == ApexDirection.BUY -> SignalDirection.BUY
-            relValValid.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val entropyValid = tenthEngine?.takeIf { it.regimeMode != "STANDBY" }
-        val entropyOnline = entropyValid != null
-        val entropyDir = when {
-            entropyValid == null || !entropyValid.isActionable -> null
-            entropyValid.direction == ApexDirection.BUY -> SignalDirection.BUY
-            entropyValid.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-        val emaxValid = eleventhEngine?.takeIf { it.stateLabel != "STANDBY" }
-        val emaxOnline = emaxValid != null
-        val emaxDir = when {
-            emaxValid == null || !emaxValid.isActionable -> null
-            emaxValid.direction == ApexDirection.BUY -> SignalDirection.BUY
-            emaxValid.direction == ApexDirection.SELL -> SignalDirection.SELL
-            else -> null
-        }
-
-        // 11-engine Mixture-of-Experts weights per regime (each row sums strictly to 1.00)
-        // Rebalanced from empirical CSV forensic audit: down-weight weak V1 M15 engines
-        // (PULSE, SPECTRA, VORTEX, CHRONO) and emphasize resilient anchors.
-        // Order: ZF, APEX, STRAT, PULSE, MACRO, SPECTRA, VORTEX, CHRONO, RELVAL, ENTROPY, EMAX
-        val baseWeights = when (regime) {
-            MarketRegime.TRENDING -> doubleArrayOf(0.12, 0.13, 0.14, 0.04, 0.10, 0.04, 0.04, 0.04, 0.09, 0.12, 0.14)
-            MarketRegime.RANGING -> doubleArrayOf(0.18, 0.08, 0.10, 0.04, 0.14, 0.06, 0.05, 0.04, 0.12, 0.13, 0.06)
-            MarketRegime.EARLY_EXPANSION -> doubleArrayOf(0.11, 0.14, 0.13, 0.06, 0.09, 0.04, 0.04, 0.05, 0.08, 0.12, 0.14)
-            MarketRegime.CHOPPY -> doubleArrayOf(0.18, 0.07, 0.10, 0.03, 0.16, 0.05, 0.04, 0.03, 0.15, 0.14, 0.05)
-            MarketRegime.TRANSITION -> doubleArrayOf(0.12, 0.11, 0.12, 0.04, 0.11, 0.04, 0.04, 0.04, 0.11, 0.13, 0.14)
-        }
         fun safeMult(key: String): Double {
             val v = adaptiveMultipliers[key]
             return if (v != null && v.isFinite()) v.coerceIn(0.55, 1.45) else 1.0
         }
-        val wZf = baseWeights[0] * safeMult("ZF")
-        val wApex = baseWeights[1] * safeMult("APEX")
-        val wStrat = baseWeights[2] * safeMult("STRAT")
-        val wPulse = baseWeights[3] * safeMult("PULSE")
-        val wMacro = baseWeights[4] * safeMult("MACRO")
-        val wSpectra = baseWeights[5] * safeMult("SPECTRA")
-        val wVortex = baseWeights[6] * safeMult("VORTEX")
-        val wChrono = baseWeights[7] * safeMult("CHRONO")
-        val wRelVal = baseWeights[8] * safeMult("RELVAL")
-        val wEntropy = baseWeights[9] * safeMult("ENTROPY")
-        val wEmax = baseWeights[10] * safeMult("EMAX")
 
-        val mainText = mainSignal?.let { "${it.direction.label} (${it.playbook.code})" } ?: "HTF $mainHtfBias"
-        val apexText = companion?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val stratText = thirdEngine?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val pulseText = fourthEngine?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val macroText = macroValid?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val spectraText = sixthEngine?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val vortexText = seventhEngine?.let {
-            if (it.direction == ApexDirection.NEUTRAL) "NETRAL (skor ${it.convictionPct})"
-            else "${it.direction.label} (skor ${it.convictionPct})"
-        } ?: "OFFLINE"
-        val chronoText = when {
-            eighthEngine == null -> "OFFLINE"
-            !eighthEngine.isPrimeWindow -> "SIAGA (${eighthEngine.windowLabel})"
-            eighthEngine.direction == ApexDirection.NEUTRAL -> "NETRAL (skor ${eighthEngine.convictionPct})"
-            else -> "${eighthEngine.direction.label} (skor ${eighthEngine.convictionPct})"
-        }
-        val relValText = when {
-            relValValid == null -> "OFFLINE"
-            relValValid.direction == ApexDirection.NEUTRAL -> "NETRAL (skor ${relValValid.convictionPct})"
-            else -> "${relValValid.direction.label} (skor ${relValValid.convictionPct})"
-        }
-        val entropyText = when {
-            tenthEngine == null || tenthEngine.regimeMode == "STANDBY" -> "OFFLINE"
-            tenthEngine.direction == ApexDirection.NEUTRAL -> "NETRAL (${tenthEngine.regimeMode})"
-            else -> "${tenthEngine.direction.label} (skor ${tenthEngine.convictionPct})"
-        }
-        val emaxText = when {
-            eleventhEngine == null || eleventhEngine.stateLabel == "STANDBY" -> "OFFLINE"
-            eleventhEngine.direction == ApexDirection.NEUTRAL -> "NETRAL (${eleventhEngine.stateLabel})"
-            else -> "${eleventhEngine.direction.label} (skor ${eleventhEngine.convictionPct})"
+        val labels = LinkedHashMap<String, String>(tournamentSignals.size)
+        val onlineSignals = ArrayList<ChallengerSignal>(tournamentSignals.size)
+        val activeVotes = ArrayList<EngineVote>(tournamentSignals.size)
+
+        for (sig in tournamentSignals) {
+            val online = isEngineOnline(sig)
+            labels[sig.engineId] = when {
+                !online -> "WARMUP"
+                sig.direction == ApexDirection.NEUTRAL -> "NETRAL (skor ${sig.convictionPct})"
+                else -> "${sig.direction.label} (skor ${sig.convictionPct})"
+            }
+            if (!online) continue
+            onlineSignals.add(sig)
+            if (!sig.isActionable) continue
+            val dir = when (sig.direction) {
+                ApexDirection.BUY -> SignalDirection.BUY
+                ApexDirection.SELL -> SignalDirection.SELL
+                ApexDirection.NEUTRAL -> null
+            } ?: continue
+            val w = baseWeightFor(sig.engineId, regime) * safeMult(sig.engineId)
+            activeVotes.add(
+                EngineVote(
+                    id = sig.engineId,
+                    name = sig.engineName,
+                    family = familyFor(sig.engineId),
+                    dir = dir,
+                    key = "${sig.engineId}|${sig.timestampMs}|${sig.direction.name}",
+                    detail = "skor ${sig.convictionPct}",
+                    weight = w,
+                    convictionPct = sig.convictionPct
+                )
+            )
         }
 
-        data class EngineVote(
-            val name: String,
-            val family: StrategyFamily,
-            val dir: SignalDirection,
-            val key: String,
-            val detail: String,
-            val weight: Double,
-            val convictionPct: Int
-        )
-        val zfConv = if (mainSignal != null) {
-            ((mainSignal.netRr / 2.2) * 85.0).roundToInt().coerceIn(60, 95)
-        } else 0
-        val activeVotes = buildList {
-            if (mainSignal != null) add(EngineVote("ZF-Core", StrategyFamily.STAT_MR, mainSignal.direction, mainSignal.idempotencyKey, "PB ${mainSignal.playbook.code}", wZf, zfConv))
-            if (companion != null && apexDir != null) add(EngineVote("APEX-Q", StrategyFamily.TREND_STRUCT, apexDir, companion.idempotencyKey, "skor ${companion.convictionPct}", wApex, companion.convictionPct))
-            if (thirdEngine != null && stratDir != null) add(EngineVote("STRAT-X", StrategyFamily.TREND_STRUCT, stratDir, thirdEngine.idempotencyKey, "skor ${thirdEngine.convictionPct}", wStrat, thirdEngine.convictionPct))
-            if (fourthEngine != null && pulseDir != null) add(EngineVote("PULSE-V", StrategyFamily.VOL_PULSE, pulseDir, fourthEngine.idempotencyKey, "skor ${fourthEngine.convictionPct}", wPulse, fourthEngine.convictionPct))
-            if (macroValid != null && macroDir != null) add(EngineVote("MACRO-X", StrategyFamily.MACRO_RELVAL, macroDir, macroValid.idempotencyKey, "skor ${macroValid.convictionPct}", wMacro, macroValid.convictionPct))
-            if (sixthEngine != null && spectraDir != null) add(EngineVote("SPECTRA-Z", StrategyFamily.AUCTION_MICRO, spectraDir, sixthEngine.idempotencyKey, "skor ${sixthEngine.convictionPct}", wSpectra, sixthEngine.convictionPct))
-            if (seventhEngine != null && vortexDir != null) add(EngineVote("VORTEX-M", StrategyFamily.AUCTION_MICRO, vortexDir, seventhEngine.idempotencyKey, "skor ${seventhEngine.convictionPct}", wVortex, seventhEngine.convictionPct))
-            if (chronoValid != null && chronoDir != null) add(EngineVote("CHRONO-F", StrategyFamily.SESSION_FIX, chronoDir, chronoValid.idempotencyKey, "skor ${chronoValid.convictionPct}", wChrono, chronoValid.convictionPct))
-            if (relValValid != null && relValDir != null) add(EngineVote("RELVAL-G", StrategyFamily.MACRO_RELVAL, relValDir, relValValid.idempotencyKey, "skor ${relValValid.convictionPct}", wRelVal, relValValid.convictionPct))
-            if (entropyValid != null && entropyDir != null) add(EngineVote("ENTROPY-K", StrategyFamily.ENTROPY_INFO, entropyDir, entropyValid.idempotencyKey, "skor ${entropyValid.convictionPct}", wEntropy, entropyValid.convictionPct))
-            if (emaxValid != null && emaxDir != null) add(EngineVote("EMAX-17", StrategyFamily.TREND_STRUCT, emaxDir, emaxValid.idempotencyKey, "skor ${emaxValid.convictionPct}", wEmax, emaxValid.convictionPct))
+        val v2Buy = orthogonalV2Signals.count { it.isActionable && it.direction == ApexDirection.BUY }
+        val v2Sell = orthogonalV2Signals.count { it.isActionable && it.direction == ApexDirection.SELL }
+        val v2Summary = when {
+            orthogonalV2Signals.isEmpty() -> ""
+            v2Buy > 0 && v2Sell == 0 -> "V2 H1: $v2Buy/7 BUY"
+            v2Sell > 0 && v2Buy == 0 -> "V2 H1: $v2Sell/7 SELL"
+            v2Buy > 0 && v2Sell > 0 -> "V2 H1: $v2Buy B / $v2Sell S"
+            else -> "V2 H1: Netral"
+        }
+        val v3Buy = academicV3Signals.count { it.isActionable && it.direction == ApexDirection.BUY }
+        val v3Sell = academicV3Signals.count { it.isActionable && it.direction == ApexDirection.SELL }
+        val v3Summary = when {
+            academicV3Signals.isEmpty() -> ""
+            v3Buy > 0 && v3Sell == 0 -> "V3 H1: $v3Buy/3 BUY"
+            v3Sell > 0 && v3Buy == 0 -> "V3 H1: $v3Sell/3 SELL"
+            v3Buy > 0 && v3Sell > 0 -> "V3 H1: $v3Buy B / $v3Sell S"
+            else -> "V3 H1: Netral"
         }
 
-        val totalPresent = listOf(
-            true,
-            companion != null,
-            thirdEngine != null,
-            fourthEngine != null,
-            macroOnline,
-            sixthEngine != null,
-            seventhEngine != null,
-            chronoOnline,
-            relValOnline,
-            entropyOnline,
-            emaxOnline
-        ).count { it }
-
-        val availFamilies = buildSet {
-            add(StrategyFamily.STAT_MR)
-            if (companion != null || thirdEngine != null || emaxOnline) add(StrategyFamily.TREND_STRUCT)
-            if (fourthEngine != null) add(StrategyFamily.VOL_PULSE)
-            if (macroOnline || relValOnline) add(StrategyFamily.MACRO_RELVAL)
-            if (sixthEngine != null || seventhEngine != null) add(StrategyFamily.AUCTION_MICRO)
-            if (chronoOnline) add(StrategyFamily.SESSION_FIX)
-            if (entropyOnline) add(StrategyFamily.ENTROPY_INFO)
-        }
+        val totalPresent = onlineSignals.size
+        val availFamilies = onlineSignals.map { familyFor(it.engineId) }.toSet()
         val totalFamilies = availFamilies.size.coerceAtLeast(1)
 
-        // Family-capped diminishing-returns weighting: prevents correlated pairs (APEX+STRAT,
-        // MACRO+RELVAL, SPECTRA+VORTEX) from double-counting at 100% each while keeping unanimous
-        // 11/11, 10/10 & 9/9 consensus strictly normalized at 100%.
+        // Family-capped diminishing-returns weighting across the 6 orthogonal families
         fun familyCapSum(weights: List<Double>): Double {
             if (weights.isEmpty()) return 0.0
             val sorted = weights.sortedDescending()
@@ -336,19 +257,12 @@ object DualEngineConfluence {
             }
         }
 
-        val availWeightSum = buildList {
-            add(StrategyFamily.STAT_MR to wZf)
-            if (companion != null) add(StrategyFamily.TREND_STRUCT to wApex)
-            if (thirdEngine != null) add(StrategyFamily.TREND_STRUCT to wStrat)
-            if (fourthEngine != null) add(StrategyFamily.VOL_PULSE to wPulse)
-            if (macroOnline) add(StrategyFamily.MACRO_RELVAL to wMacro)
-            if (sixthEngine != null) add(StrategyFamily.AUCTION_MICRO to wSpectra)
-            if (seventhEngine != null) add(StrategyFamily.AUCTION_MICRO to wVortex)
-            if (chronoOnline) add(StrategyFamily.SESSION_FIX to wChrono)
-            if (relValOnline) add(StrategyFamily.MACRO_RELVAL to wRelVal)
-            if (entropyOnline) add(StrategyFamily.ENTROPY_INFO to wEntropy)
-            if (emaxOnline) add(StrategyFamily.TREND_STRUCT to wEmax)
-        }.groupBy({ it.first }, { it.second }).values.sumOf { familyCapSum(it) }.coerceAtLeast(0.01)
+        val availWeightSum = onlineSignals
+            .map { familyFor(it.engineId) to (baseWeightFor(it.engineId, regime) * safeMult(it.engineId)) }
+            .groupBy({ it.first }, { it.second })
+            .values
+            .sumOf { familyCapSum(it) }
+            .coerceAtLeast(0.01)
 
         val buyList = activeVotes.filter { it.dir == SignalDirection.BUY }
         val sellList = activeVotes.filter { it.dir == SignalDirection.SELL }
@@ -364,16 +278,10 @@ object DualEngineConfluence {
         val majorFamilies = majorList.map { it.family }.toSet().size
         val dominanceRatio = if (hasAnyConflict) maxOf(buyPower, sellPower) / totalPower else 1.0
 
-        // Resilient supermajority override: stops a single weak/outlier or contrarian V1 engine
-        // from vetoing an aligned consensus (e.g. 9v1, or 3+ across >=2 families vs lone ENTROPY-K/PULSE-V/SPECTRA-Z/VORTEX-M),
-        // while keeping close fights and MACRO vetoes (1v1, 2v1, 3v1 vs MACRO, 4v2) strictly vetoed as CONFLICT.
-        val contrarianMinorityNames = setOf("ENTROPY-K", "PULSE-V", "SPECTRA-Z", "VORTEX-M")
-        val isLoneContrarianV1 = minorList.size == 1 && minorList.first().name in contrarianMinorityNames
         val allowSupermajority = hasAnyConflict && (
-            (((majorList.size >= 4 && minorList.size <= 1) || (majorList.size >= 7 && minorList.size <= 2)) &&
+            ((majorList.size >= 4 && minorList.size <= 1) || (majorList.size >= 7 && minorList.size <= 2)) &&
                 majorFamilies >= 3 &&
-                dominanceRatio >= 0.78) ||
-                (isLoneContrarianV1 && majorList.size >= 3 && majorFamilies >= 2 && dominanceRatio >= 0.72)
+                dominanceRatio >= 0.78
             )
         val hasHardConflict = hasAnyConflict && !allowSupermajority
         val effectiveVotes = if (allowSupermajority) majorList else activeVotes
@@ -386,14 +294,12 @@ object DualEngineConfluence {
 
         val activeFamilies = effectiveVotes.map { it.family }.toSet()
         val familyCount = activeFamilies.size
-
-        // Anti-correlation dampening when multiple engines vote in the exact same strategy family ONLY.
         val sameFamilyOnly = effectiveVotes.size >= 2 && familyCount == 1
         val paxgHaircut = if (isPaxgFailover) PAXG_BASIS_HAIRCUT_FACTOR else 1.0
         val dampingFactor = (if (sameFamilyOnly) 0.75 else 1.0) * dissentPenalty * paxgHaircut
 
         val activeWeightSum = effectiveVotes.groupBy({ it.family }, { it.weight }).values.sumOf { familyCapSum(it) }
-        val rawWeightedPct = ((activeWeightSum / availWeightSum) * 100.0)
+        val rawWeightedPct = (activeWeightSum / availWeightSum) * 100.0
         val weightedPct = (rawWeightedPct * dampingFactor).roundToInt().coerceIn(0, 100)
         val familyDiversityPct = (familyCount.toDouble() / totalFamilies.toDouble()) * 100.0
         val calibratedEdgeScore = if (hasHardConflict || effectiveVotes.isEmpty()) {
@@ -418,18 +324,8 @@ object DualEngineConfluence {
             return DualEngineComparison(
                 status = status,
                 direction = dir,
-                pairIdempotencyKey = "$prefix|${effectiveVotes.joinToString("|") { it.key }}",
-                mainLabel = mainText,
-                companionLabel = apexText,
-                stratLabel = stratText,
-                pulseLabel = pulseText,
-                macroLabel = macroText,
-                spectraLabel = spectraText,
-                vortexLabel = vortexText,
-                chronoLabel = chronoText,
-                relValLabel = relValText,
-                entropyLabel = entropyText,
-                emaAdxLabel = emaxText,
+                pairIdempotencyKey = "$prefix|${effectiveVotes.sortedBy { it.id }.joinToString("|") { it.key }}",
+                engineLabels = labels,
                 agreementCount = effectiveVotes.size,
                 totalEngines = totalPresent,
                 weightedConfidencePct = weightedPct,
@@ -439,6 +335,8 @@ object DualEngineConfluence {
                 sameFamilyDampened = sameFamilyOnly,
                 dissentCount = dissentCount,
                 paxgBasisHaircutApplied = isPaxgFailover,
+                v2Summary = v2Summary,
+                v3Summary = v3Summary,
                 summary = headline
             )
         }
@@ -451,17 +349,7 @@ object DualEngineConfluence {
                 status = ConfluenceStatus.CONFLICT,
                 direction = null,
                 pairIdempotencyKey = null,
-                mainLabel = mainText,
-                companionLabel = apexText,
-                stratLabel = stratText,
-                pulseLabel = pulseText,
-                macroLabel = macroText,
-                spectraLabel = spectraText,
-                vortexLabel = vortexText,
-                chronoLabel = chronoText,
-                relValLabel = relValText,
-                entropyLabel = entropyText,
-                emaAdxLabel = emaxText,
+                engineLabels = labels,
                 agreementCount = 0,
                 totalEngines = totalPresent,
                 weightedConfidencePct = 0,
@@ -470,127 +358,65 @@ object DualEngineConfluence {
                 calibratedEdgeScore = 0,
                 sameFamilyDampened = false,
                 dissentCount = minorList.size,
+                paxgBasisHaircutApplied = isPaxgFailover,
+                v2Summary = v2Summary,
+                v3Summary = v3Summary,
                 summary = "Peringatan Konflik (Veto): $buyVotes mesin BUY vs $sellVotes mesin SELL (dominansi ${(dominanceRatio * 100.0).roundToInt()}%). Tahan entry sampai arah sepakat."
             )
 
-            // 11/11 UNDECA CONFLUENCE
-            alignedCount >= 11 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "UNDECA",
-                    headline = "KONFLUENSI TINGGI 11/11 ($weightedPct%$famSuffix): seluruh 11 mesin (7/7 keluarga) searah ${alignedDir.label}. Tetap patuhi batas risiko & SL.",
-                    dir = alignedDir
-                )
-            }
-
-            // 10/N DECA CONFLUENCE
-            alignedCount == 10 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "DECA",
-                    headline = "KONFLUENSI TINGGI 10/$totalPresent ($weightedPct%$famSuffix): ${if (totalPresent == 10) "seluruh 10 mesin ($totalFamilies/7 keluarga)" else effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}. Tetap patuhi batas risiko & SL.",
-                    dir = alignedDir
-                )
-            }
-
-            // 9/N NONA CONFLUENCE
-            alignedCount == 9 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "NONA",
-                    headline = "KONFLUENSI TINGGI 9/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 8/N OCTA CONFLUENCE
-            alignedCount == 8 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "OCTA",
-                    headline = "KONFLUENSI TINGGI 8/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 7/N HEPTA CONFLUENCE
-            alignedCount == 7 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "HEPTA",
-                    headline = "KONFLUENSI KUAT 7/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 6/N HEXA CONFLUENCE
-            alignedCount == 6 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "HEXA",
-                    headline = "KONFLUENSI KUAT 6/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 5/N PENTA CONFLUENCE
-            alignedCount == 5 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "PENTA",
-                    headline = "KONFLUENSI KUAT 5/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 4/N QUAD CONFLUENCE
-            alignedCount == 4 && alignedDir != null -> {
-                buildAligned(
-                    prefix = "QUAD",
-                    headline = "KONFLUENSI 4/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} sepakat ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 3/N TRIPLE CONFLUENCE
-            alignedCount == 3 && alignedDir != null -> {
-                val names = effectiveVotes.joinToString(", ") { "${it.name} (${it.detail})" }
-                buildAligned(
-                    prefix = "TRI",
-                    headline = "KUAT 3/$totalPresent ($weightedPct%$famSuffix): $names sepakat ${alignedDir.label}.",
-                    dir = alignedDir
-                )
-            }
-
-            // 2/N ALIGNED CONFLUENCE (dampened 0.75x when both come from the exact same family)
+            alignedCount >= 11 && alignedDir != null -> buildAligned(
+                prefix = "UNDECA",
+                headline = "KONFLUENSI TINGGI 11/11 ($weightedPct%$famSuffix): seluruh 11 mesin ortogonal ($totalFamilies/6 keluarga) searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 10 && alignedDir != null -> buildAligned(
+                prefix = "DECA",
+                headline = "KONFLUENSI TINGGI 10/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 9 && alignedDir != null -> buildAligned(
+                prefix = "NONA",
+                headline = "KONFLUENSI TINGGI 9/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 8 && alignedDir != null -> buildAligned(
+                prefix = "OCTA",
+                headline = "KONFLUENSI TINGGI 8/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 7 && alignedDir != null -> buildAligned(
+                prefix = "HEPTA",
+                headline = "KONFLUENSI KUAT 7/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 6 && alignedDir != null -> buildAligned(
+                prefix = "HEXA",
+                headline = "KONFLUENSI KUAT 6/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 5 && alignedDir != null -> buildAligned(
+                prefix = "PENTA",
+                headline = "KONFLUENSI KUAT 5/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} searah ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 4 && alignedDir != null -> buildAligned(
+                prefix = "QUAD",
+                headline = "KONFLUENSI 4/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { it.name }} sepakat ${alignedDir.label}.",
+                dir = alignedDir
+            )
+            alignedCount == 3 && alignedDir != null -> buildAligned(
+                prefix = "TRI",
+                headline = "KUAT 3/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(", ") { "${it.name} (${it.detail})" }} sepakat ${alignedDir.label}.",
+                dir = alignedDir
+            )
             alignedCount == 2 && alignedDir != null -> {
-                val names = effectiveVotes.joinToString(" & ") { "${it.name} (${it.detail})" }
                 val label = if (sameFamilyOnly) "SEARAH 1-KELUARGA" else "SEARAH"
                 buildAligned(
                     prefix = "DUO",
-                    headline = "$label 2/$totalPresent ($weightedPct%$famSuffix): $names sepakat ${alignedDir.label}.",
+                    headline = "$label 2/$totalPresent ($weightedPct%$famSuffix): ${effectiveVotes.joinToString(" & ") { "${it.name} (${it.detail})" }} sepakat ${alignedDir.label}.",
                     dir = alignedDir
                 )
             }
-
-            alignedCount == 1 && mainSignal != null -> DualEngineComparison(
-                status = ConfluenceStatus.SINGLE_MAIN,
-                direction = mainSignal.direction,
-                pairIdempotencyKey = null,
-                mainLabel = mainText,
-                companionLabel = apexText,
-                stratLabel = stratText,
-                pulseLabel = pulseText,
-                macroLabel = macroText,
-                spectraLabel = spectraText,
-                vortexLabel = vortexText,
-                chronoLabel = chronoText,
-                relValLabel = relValText,
-                entropyLabel = entropyText,
-                emaAdxLabel = emaxText,
-                agreementCount = 1,
-                totalEngines = totalPresent,
-                weightedConfidencePct = weightedPct,
-                familyCount = 1,
-                totalFamilies = totalFamilies,
-                calibratedEdgeScore = calibratedEdgeScore,
-                paxgBasisHaircutApplied = isPaxgFailover,
-                summary = "Baru ZF-Core (${mainSignal.playbook.code}) aktif ${mainSignal.direction.label}. Pendamping belum mengonfirmasi.$paxgSuffix"
-            )
-
             alignedCount == 1 && (
                 (alignedDir == SignalDirection.BUY && mainHtfBias == "BULLISH") ||
                     (alignedDir == SignalDirection.SELL && mainHtfBias == "BEARISH")
@@ -600,17 +426,7 @@ object DualEngineConfluence {
                     status = ConfluenceStatus.ALIGNED_BIAS_WAIT,
                     direction = lead.dir,
                     pairIdempotencyKey = null,
-                    mainLabel = mainText,
-                    companionLabel = apexText,
-                    stratLabel = stratText,
-                    pulseLabel = pulseText,
-                    macroLabel = macroText,
-                    spectraLabel = spectraText,
-                    vortexLabel = vortexText,
-                    chronoLabel = chronoText,
-                    relValLabel = relValText,
-                    entropyLabel = entropyText,
-                    emaAdxLabel = emaxText,
+                    engineLabels = labels,
                     agreementCount = 1,
                     totalEngines = totalPresent,
                     weightedConfidencePct = weightedPct,
@@ -618,27 +434,18 @@ object DualEngineConfluence {
                     totalFamilies = totalFamilies,
                     calibratedEdgeScore = calibratedEdgeScore,
                     paxgBasisHaircutApplied = isPaxgFailover,
-                    summary = "${lead.name} (${lead.detail}) searah HTF $mainHtfBias. Menunggu konfirmasi keluarga strategi lain.$paxgSuffix"
+                    v2Summary = v2Summary,
+                    v3Summary = v3Summary,
+                    summary = "${lead.name} (${lead.detail}) searah HTF $mainHtfBias. Menunggu konfirmasi keluarga ortogonal lain.$paxgSuffix"
                 )
             }
-
             alignedCount == 1 -> {
                 val lead = effectiveVotes.first()
                 DualEngineComparison(
                     status = ConfluenceStatus.SINGLE_COMPANION,
                     direction = lead.dir,
                     pairIdempotencyKey = null,
-                    mainLabel = mainText,
-                    companionLabel = apexText,
-                    stratLabel = stratText,
-                    pulseLabel = pulseText,
-                    macroLabel = macroText,
-                    spectraLabel = spectraText,
-                    vortexLabel = vortexText,
-                    chronoLabel = chronoText,
-                    relValLabel = relValText,
-                    entropyLabel = entropyText,
-                    emaAdxLabel = emaxText,
+                    engineLabels = labels,
                     agreementCount = 1,
                     totalEngines = totalPresent,
                     weightedConfidencePct = weightedPct,
@@ -646,32 +453,46 @@ object DualEngineConfluence {
                     totalFamilies = totalFamilies,
                     calibratedEdgeScore = calibratedEdgeScore,
                     paxgBasisHaircutApplied = isPaxgFailover,
-                    summary = "${lead.name} (${lead.detail}) mendeteksi ${lead.dir.label} mandiri, menunggu validasi keluarga strategi lain.$paxgSuffix"
+                    v2Summary = v2Summary,
+                    v3Summary = v3Summary,
+                    summary = "${lead.name} (${lead.detail}) mendeteksi ${lead.dir.label} mandiri, menunggu validasi keluarga statistik lain.$paxgSuffix"
                 )
             }
-
+            activeSignal != null -> DualEngineComparison(
+                status = ConfluenceStatus.SINGLE_MAIN,
+                direction = activeSignal.direction,
+                pairIdempotencyKey = null,
+                engineLabels = labels,
+                agreementCount = 1,
+                totalEngines = totalPresent,
+                weightedConfidencePct = weightedPct,
+                familyCount = 1,
+                totalFamilies = totalFamilies,
+                calibratedEdgeScore = calibratedEdgeScore,
+                paxgBasisHaircutApplied = isPaxgFailover,
+                v2Summary = v2Summary,
+                v3Summary = v3Summary,
+                summary = "Sinyal H1 V2 aktif ${activeSignal.direction.label}. Menunggu konfirmasi mesin ortogonal baru.$paxgSuffix"
+            )
             else -> DualEngineComparison(
                 status = ConfluenceStatus.NEUTRAL_WAIT,
                 direction = null,
                 pairIdempotencyKey = null,
-                mainLabel = mainText,
-                companionLabel = apexText,
-                stratLabel = stratText,
-                pulseLabel = pulseText,
-                macroLabel = macroText,
-                spectraLabel = spectraText,
-                vortexLabel = vortexText,
-                chronoLabel = chronoText,
-                relValLabel = relValText,
-                entropyLabel = entropyText,
-                emaAdxLabel = emaxText,
+                engineLabels = labels,
                 agreementCount = 0,
                 totalEngines = totalPresent,
                 weightedConfidencePct = 0,
                 familyCount = 0,
                 totalFamilies = totalFamilies,
                 calibratedEdgeScore = 0,
-                summary = "Ke-$totalPresent mesin aktif ($totalFamilies keluarga) belum menunjukkan konfirmasi entry searah."
+                paxgBasisHaircutApplied = isPaxgFailover,
+                v2Summary = v2Summary,
+                v3Summary = v3Summary,
+                summary = if (totalPresent == 0) {
+                    "Mesin ortogonal baru masih warmup data H1."
+                } else {
+                    "Ke-$totalPresent mesin ortogonal ($totalFamilies keluarga) belum menunjukkan konfirmasi entry searah."
+                }
             )
         }
     }

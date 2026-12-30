@@ -33,7 +33,7 @@ object MarkovChainEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -46,7 +46,7 @@ object MarkovChainEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -160,7 +160,7 @@ object TheilSenEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -173,7 +173,7 @@ object TheilSenEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -292,7 +292,7 @@ object PermEntropyEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -305,7 +305,7 @@ object PermEntropyEngine {
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle kosong.")
-        val valid = candles.subList(0, min(index, candles.lastIndex) + 1).filter { DfaOuEngine.isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, min(index, candles.lastIndex) + 1))
         if (valid.isEmpty()) return emptyChallenger(ENGINE_ID, ENGINE_NAME, FAMILY_TAG, "INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -372,13 +372,15 @@ object PermEntropyEngine {
             val a = closes[i]
             val b = closes[i + 1]
             val c = closes[i + 2]
+            // Skip tied triples so flat/constant prices never falsely map to rising motif 012
+            if (!a.isFinite() || !b.isFinite() || !c.isFinite() || a == b || b == c || a == c) continue
             val pattern = when {
-                a <= b && b <= c -> 0 // 012 strictly rising
-                a <= c && c < b -> 1  // 021
-                b < a && a <= c -> 2  // 102
-                b <= c && c < a -> 3  // 120
-                c < a && a <= b -> 4  // 201
-                else -> 5             // 210 strictly falling
+                a < b && b < c -> 0 // 012 strictly rising
+                a < c && c < b -> 1 // 021
+                b < a && a < c -> 2 // 102
+                b < c && c < a -> 3 // 120
+                c < a && a < b -> 4 // 201
+                else -> 5           // 210 strictly falling
             }
             counts[pattern]++
             total++

@@ -108,7 +108,7 @@ object MarketSessionClock {
     }
 
     /**
-     * True during final 60 minutes before Friday 17:00 ET weekend closure (unified with ChronoFixEngine).
+     * True during final 60 minutes before Friday 17:00 ET weekend closure.
      */
     fun isFridayPreClose(epochMs: Long): Boolean {
         val cal = nyCal(epochMs)

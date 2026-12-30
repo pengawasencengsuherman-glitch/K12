@@ -1,27 +1,21 @@
 package com.example
 
 import com.example.core.ApexDirection
-import com.example.core.ApexQuantSignal
 import com.example.core.BacktestHypothesisRecord
-import com.example.core.ChronoFixSignal
+import com.example.core.BocpdHawkesEngine
+import com.example.core.ChallengerSignal
+import com.example.core.CusumSprtEngine
 import com.example.core.DeskVote
+import com.example.core.DfaOuEngine
 import com.example.core.EngineSnapshot
-import com.example.core.EntropyKalmanSignal
 import com.example.core.FeedSource
 import com.example.core.GlobalSafetyCheck
+import com.example.core.HmmFilterEngine
 import com.example.core.HypothesisRegistryCodec
 import com.example.core.LiveQuote
-import com.example.core.MacroEngineSignal
-import com.example.core.MarketRegime
-import com.example.core.MarketSession
-import com.example.core.PlaybookType
+import com.example.core.PermEntropyEngine
 import com.example.core.RecapPeriod
-import com.example.core.RelValSpreadSignal
-import com.example.core.SignalDirection
 import com.example.core.SignalRecapSummary
-import com.example.core.SignalStatus
-import com.example.core.SmtDivergenceState
-import com.example.core.TradingSignal
 import com.example.core.XauCommittee
 import com.example.data.ai.OfflineDisciplineEvaluator
 import kotlinx.coroutines.test.runTest
@@ -39,143 +33,28 @@ class XauCommitteeTest {
 
     private val baseTs = 1_766_400_000_000L
 
-    private fun apex(dir: ApexDirection, actionable: Boolean = true) = ApexQuantSignal(
-        idempotencyKey = "APEX-$dir",
+    private fun challenger(
+        engineId: String,
+        engineName: String,
+        dir: ApexDirection,
+        actionable: Boolean = true,
+        gateReason: String = if (actionable) "ACTIVE" else "STANDBY"
+    ) = ChallengerSignal(
+        engineId = engineId,
+        engineName = engineName,
+        familyTag = "Test",
         timestampMs = baseTs,
         direction = dir,
-        convictionPct = 78,
+        convictionPct = 76,
         entryPrice = 3000.0,
         stopLoss = if (dir == ApexDirection.SELL) 3010.0 else 2990.0,
         tp1Price = if (dir == ApexDirection.SELL) 2980.0 else 3020.0,
         tp2Price = if (dir == ApexDirection.SELL) 2970.0 else 3030.0,
+        riskUsd = 10.0,
         netRr = 1.9,
-        supertrendM15Bull = dir == ApexDirection.BUY,
-        supertrendH1Bull = dir == ApexDirection.BUY,
-        hmaSlope = if (dir == ApexDirection.SELL) -0.4 else 0.4,
-        linRegSlope = if (dir == ApexDirection.SELL) -0.3 else 0.3,
-        linRegR2 = 0.72,
-        donchianPosPct = if (dir == ApexDirection.SELL) 15.0 else 85.0,
-        clvOrderflowImbalance = if (dir == ApexDirection.SELL) -0.5 else 0.5,
-        factors = emptyList(),
-        summary = "Apex test",
-        isActionable = actionable
-    )
-
-    private fun mainSig(dir: SignalDirection = SignalDirection.BUY) = TradingSignal(
-        idempotencyKey = "ZF-$dir",
-        timestampMs = baseTs,
-        expiresAtMs = baseTs + 900_000L,
-        playbook = PlaybookType.A_TREND,
-        direction = dir,
-        entryPrice = 3000.0,
-        stopLoss = if (dir == SignalDirection.SELL) 3010.0 else 2990.0,
-        tp1Price = if (dir == SignalDirection.SELL) 2980.0 else 3020.0,
-        tp2Price = if (dir == SignalDirection.SELL) 2970.0 else 3030.0,
-        netRr = 1.9,
-        grossRr = 2.0,
-        suggestedLots = 0.05,
-        riskPctUsed = 0.5,
-        atrM15 = 5.0,
-        spreadAtSignal = 0.40,
-        sRawAtSignal = 0.8,
-        sNormAtSignal = 0.4,
-        regime = MarketRegime.TRENDING,
-        session = MarketSession.LDN_NY_OVERLAP,
-        htfBias = if (dir == SignalDirection.SELL) "BEARISH" else "BULLISH",
-        smtState = SmtDivergenceState.NONE,
-        status = SignalStatus.ACTIVE,
-        rationale = "ZF test"
-    )
-
-    private fun macroSig(
-        dir: ApexDirection = ApexDirection.BUY,
-        summary: String = "DXY melemah",
-        isMacroStale: Boolean = false
-    ) = MacroEngineSignal(
-        idempotencyKey = "MACRO-$dir",
-        timestampMs = baseTs,
-        direction = dir,
-        convictionPct = 70,
-        dxyVote = 1,
-        yieldVote = 1,
-        silverVote = 0,
-        smtVote = 0,
-        factors = emptyList(),
-        summary = summary,
-        isActionable = true,
-        isMacroStale = isMacroStale
-    )
-
-    private fun relValSig(
-        dir: ApexDirection = ApexDirection.BUY,
-        onlineInputs: Int = 2,
-        summary: String = "GSR mendukung BUY"
-    ) = RelValSpreadSignal(
-        idempotencyKey = "RELVAL-$dir",
-        timestampMs = baseTs,
-        direction = dir,
-        convictionPct = 68,
-        entryPrice = 3000.0,
-        stopLoss = 2990.0,
-        tp1Price = 3020.0,
-        tp2Price = 3030.0,
-        netRr = 1.9,
-        gsrSpreadPct = 0.5,
-        dxyAlphaPct = 0.3,
-        basisOffsetUsd = 1.2,
-        onlineInputs = onlineInputs,
-        factors = emptyList(),
-        summary = summary,
-        isActionable = true
-    )
-
-    private fun chronoSig(
-        dir: ApexDirection = ApexDirection.BUY,
-        isPrimeWindow: Boolean = true
-    ) = ChronoFixSignal(
-        idempotencyKey = "CHRONO-$dir",
-        timestampMs = baseTs,
-        direction = dir,
-        convictionPct = 70,
-        entryPrice = 3000.0,
-        stopLoss = 2990.0,
-        tp1Price = 3020.0,
-        tp2Price = 3030.0,
-        netRr = 1.9,
-        windowLabel = "LDN-NY",
-        asianSweepState = "RECLAIM",
-        orbState = "BULL",
-        isPrimeWindow = isPrimeWindow,
-        factors = emptyList(),
-        summary = "Chrono test",
-        isActionable = true
-    )
-
-    private fun entropySig(
-        dir: ApexDirection = ApexDirection.BUY,
-        regimeMode: String = "TREND"
-    ) = EntropyKalmanSignal(
-        idempotencyKey = "ENT-$dir",
-        timestampMs = baseTs,
-        direction = dir,
-        convictionPct = 72,
-        entryPrice = 3000.0,
-        stopLoss = 2990.0,
-        tp1Price = 3020.0,
-        tp2Price = 3030.0,
-        netRr = 1.9,
-        hurstExponent = 0.62,
-        permEntropy = 0.45,
-        kalmanVelocityBps = 2.1,
-        innovationZ = 1.4,
-        phUp = true,
-        phDown = false,
-        changePointLabel = "UP",
-        gkVarianceRatio = 1.2,
-        tailSkewness = 0.1,
-        regimeMode = regimeMode,
-        summary = "Entropy test",
-        isActionable = true
+        isActionable = actionable,
+        gateReason = gateReason,
+        rationale = "Test signal"
     )
 
     private fun sampleQuote() = LiveQuote(
@@ -192,8 +71,10 @@ class XauCommitteeTest {
     fun committee_buyConsensusWithSafeRiskReturnsBuy() {
         val snapshot = EngineSnapshot(
             quote = sampleQuote(),
-            apexSignal = apex(ApexDirection.BUY),
-            activeSignal = mainSig(SignalDirection.BUY),
+            tournamentSignals = listOf(
+                challenger(BocpdHawkesEngine.ENGINE_ID, BocpdHawkesEngine.ENGINE_NAME, ApexDirection.BUY),
+                challenger(DfaOuEngine.ENGINE_ID, DfaOuEngine.ENGINE_NAME, ApexDirection.BUY)
+            ),
             globalSafety = GlobalSafetyCheck(true, null),
             staleTickSec = 3.0,
             vaultChecksum = "abcdef1234567890"
@@ -201,9 +82,9 @@ class XauCommitteeTest {
         val verdict = XauCommittee.evaluate(snapshot)
         assertEquals(DeskVote.BUY, verdict.overallVote)
         assertEquals(4, verdict.seats.size)
-        assertEquals(DeskVote.BUY, verdict.seats.first { it.id == "STRUCT" }.vote)
-        assertEquals(DeskVote.BUY, verdict.seats.first { it.id == "STAT" }.vote)
-        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "MACRO" }.vote)
+        assertEquals(DeskVote.BUY, verdict.seats.first { it.id == "SEQ_TREND" }.vote)
+        assertEquals(DeskVote.BUY, verdict.seats.first { it.id == "FRACTAL_SPEC" }.vote)
+        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "STATE_MICRO" }.vote)
         assertEquals(DeskVote.CLEAR, verdict.seats.first { it.id == "RISK" }.vote)
         assertTrue(verdict.evidenceStamp.contains("BUKTI XAUUSD"))
         assertTrue(verdict.evidenceStamp.contains("Vault#abcdef12"))
@@ -213,8 +94,10 @@ class XauCommitteeTest {
     fun committee_riskVetoOverridesDirectionalDesks() {
         val snapshot = EngineSnapshot(
             quote = sampleQuote(),
-            apexSignal = apex(ApexDirection.BUY),
-            activeSignal = mainSig(SignalDirection.BUY),
+            tournamentSignals = listOf(
+                challenger(BocpdHawkesEngine.ENGINE_ID, BocpdHawkesEngine.ENGINE_NAME, ApexDirection.BUY),
+                challenger(DfaOuEngine.ENGINE_ID, DfaOuEngine.ENGINE_NAME, ApexDirection.BUY)
+            ),
             globalSafety = GlobalSafetyCheck(false, "Berita USD High-Impact 5m lagi")
         )
         val verdict = XauCommittee.evaluate(snapshot)
@@ -226,35 +109,41 @@ class XauCommitteeTest {
     @Test
     fun committee_conflictBetweenOrInsideDesksReturnsConflict() {
         val interDeskConflict = EngineSnapshot(
-            apexSignal = apex(ApexDirection.BUY),
-            activeSignal = mainSig(SignalDirection.SELL),
+            tournamentSignals = listOf(
+                challenger(BocpdHawkesEngine.ENGINE_ID, BocpdHawkesEngine.ENGINE_NAME, ApexDirection.BUY),
+                challenger(HmmFilterEngine.ENGINE_ID, HmmFilterEngine.ENGINE_NAME, ApexDirection.SELL)
+            ),
             globalSafety = GlobalSafetyCheck(true, null)
         )
         assertEquals(DeskVote.CONFLICT, XauCommittee.evaluate(interDeskConflict).overallVote)
 
         val intraDeskConflict = EngineSnapshot(
-            activeSignal = mainSig(SignalDirection.BUY),
-            entropySignal = entropySig(ApexDirection.SELL, regimeMode = "TREND"),
+            tournamentSignals = listOf(
+                challenger(DfaOuEngine.ENGINE_ID, DfaOuEngine.ENGINE_NAME, ApexDirection.BUY),
+                challenger(PermEntropyEngine.ENGINE_ID, PermEntropyEngine.ENGINE_NAME, ApexDirection.SELL)
+            ),
             globalSafety = GlobalSafetyCheck(true, null)
         )
         val verdict = XauCommittee.evaluate(intraDeskConflict)
-        assertEquals(DeskVote.CONFLICT, verdict.seats.first { it.id == "STAT" }.vote)
+        assertEquals(DeskVote.CONFLICT, verdict.seats.first { it.id == "FRACTAL_SPEC" }.vote)
         assertEquals(DeskVote.CONFLICT, verdict.overallVote)
     }
 
     @Test
-    fun committee_excludesStaleMacroNonPrimeChronoAndStandbyEntropy() {
+    fun committee_excludesStandbyAndWarmupSignals() {
         val snapshot = EngineSnapshot(
-            macroSignal = macroSig(ApexDirection.BUY, summary = "Ditahan: data makro usang (>4 jam)", isMacroStale = true),
-            relValSignal = relValSig(ApexDirection.BUY, onlineInputs = 1),
-            chronoSignal = chronoSig(ApexDirection.BUY, isPrimeWindow = false),
-            entropySignal = entropySig(ApexDirection.BUY, regimeMode = "STANDBY"),
+            tournamentSignals = listOf(
+                challenger(BocpdHawkesEngine.ENGINE_ID, BocpdHawkesEngine.ENGINE_NAME, ApexDirection.BUY, actionable = false, gateReason = "WARMUP"),
+                challenger(CusumSprtEngine.ENGINE_ID, CusumSprtEngine.ENGINE_NAME, ApexDirection.BUY, actionable = false, gateReason = "STANDBY"),
+                challenger(DfaOuEngine.ENGINE_ID, DfaOuEngine.ENGINE_NAME, ApexDirection.SELL, actionable = false, gateReason = "STANDBY")
+            ),
             globalSafety = GlobalSafetyCheck(true, null)
         )
         val verdict = XauCommittee.evaluate(snapshot)
         assertEquals(DeskVote.NEUTRAL, verdict.overallVote)
-        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "MACRO" }.vote)
-        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "STAT" }.vote)
+        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "SEQ_TREND" }.vote)
+        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "FRACTAL_SPEC" }.vote)
+        assertEquals(DeskVote.NEUTRAL, verdict.seats.first { it.id == "STATE_MICRO" }.vote)
     }
 
     @Test

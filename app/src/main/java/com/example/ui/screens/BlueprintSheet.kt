@@ -132,7 +132,7 @@ fun UnifiedGuideContent(
                     StatusPill("v4.7", BullionGold, GoldContainer)
                 }
                 Text(
-                    text = "ZF-Core V3.0 · 11 Live · 17 Evaluasi BT · 6 Model · 7 Taktik · Audit & Lab",
+                    text = "Core-4 H1 · 11 Ortogonal · 21 Evaluasi BT · 6 Model · 7 Taktik · Audit & Lab",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary,
                 )

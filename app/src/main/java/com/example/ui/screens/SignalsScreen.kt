@@ -420,7 +420,7 @@ fun SignalsScreen(
                                 text = if (hasFilter) {
                                     "Coba reset filter status, rezim, atau gunakan kata kunci lain."
                                 } else {
-                                    "ZF-Core V3.0 hanya menyimpan sinyal yang lolos seluruh 7 gerbang Execution Realism dan memiliki Net RR ≥ 1.35R."
+                                    "Hanya menyimpan sinyal terverifikasi yang lolos seluruh 7 gerbang Execution Realism dan memiliki Net RR ≥ 1.35R."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSecondary,

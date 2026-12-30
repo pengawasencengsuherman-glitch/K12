@@ -3,22 +3,20 @@ package com.example
 import com.example.core.ApexDirection
 import com.example.core.BadTickFilter
 import com.example.core.BasisCalibrator
+import com.example.core.BocpdHawkesEngine
 import com.example.core.Candle
-import com.example.core.EmaAdxRsiEngine
-import com.example.core.EntropyKalmanEngine
 import com.example.core.FeedSource
 import com.example.core.H1CoreEngine
 import com.example.core.H1RegimeGate
 import com.example.core.Indicators
 import com.example.core.LiveQuote
-import com.example.core.MacroSnapshot
 import com.example.core.MarketGuards
 import com.example.core.MarketRegime
 import com.example.core.MarketSession
 import com.example.core.MarketSessionClock
 import com.example.core.OrthogonalQuantEngines
 import com.example.core.PlaybookType
-import com.example.core.RelValSpreadEngine
+import com.example.core.QuantTournamentEngine
 import com.example.core.RuntimeStateCodec
 import com.example.core.SignalAutoResolver
 import com.example.core.SignalDirection
@@ -329,25 +327,18 @@ class AdversarialAuditRegressionTest {
         val corrupt = validCandles(70, startMs = nowMs - 70 * m15Ms).toMutableList()
         corrupt[35] = Candle(corrupt[35].timestampMs, Double.NaN, 3610.0, 3600.0, 3605.0, 100.0)
 
-        val entropy = EntropyKalmanEngine.evaluate(nowMs, null, corrupt)
-        assertEquals(ApexDirection.NEUTRAL, entropy.direction)
+        val bocpd = BocpdHawkesEngine.evaluateLatest(corrupt, spreadUsd = Double.NaN)
+        assertTrue(bocpd.entryPrice.isFinite() && bocpd.stopLoss.isFinite())
 
-        val emaAdx = EmaAdxRsiEngine.evaluate(nowMs, null, corrupt)
-        assertEquals(ApexDirection.NEUTRAL, emaAdx.direction)
+        val tournament = QuantTournamentEngine.evaluateAllLatest(corrupt, spreadUsd = Double.NaN)
+        assertEquals(11, tournament.size)
+        assertTrue(tournament.all { it.entryPrice.isFinite() && it.stopLoss.isFinite() })
 
         val orth = OrthogonalQuantEngines.evaluateLatest(corrupt, spreadUsd = Double.NaN)
         assertTrue(orth.all { it.entryPrice.isFinite() && it.stopLoss.isFinite() })
 
         val adx = Indicators.wilderAdx(corrupt, 14)
         assertTrue(adx.isFinite())
-
-        val relVal = RelValSpreadEngine.evaluate(
-            nowMs = nowMs,
-            quote = null,
-            candlesM15 = corrupt,
-            macro = MacroSnapshot(updatedAtMs = nowMs)
-        )
-        assertTrue(relVal.entryPrice.isFinite())
 
         // Verify readCandlesJson drops wick-corrupt and negative-volume candles
         val tmp = File.createTempFile("adv_candles_", ".json")

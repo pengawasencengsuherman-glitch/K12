@@ -17,56 +17,12 @@ enum class TournamentTimeframe(val label: String) {
     M15("M15")
 }
 
-enum class DuelWinner(val label: String) {
-    RIVAL("BARU MENANG"),
-    LEGACY("LAMA MENANG"),
-    BOTH_FAILED("KEDUANYA GUGUR"),
-    PENDING("WARMUP")
-}
-
-@Immutable
-data class RivalPairing(
-    val legacyId: String,
-    val legacyName: String,
-    val rivalId: String,
-    val rivalName: String,
-    val legacyMatchKeyM15: String,
-    val legacyMatchKeyH1: String? = null
-)
-
-@Immutable
-data class TournamentDuelRow(
-    val legacyId: String,
-    val legacyName: String,
-    val rivalId: String,
-    val rivalName: String,
-    val timeframeLabel: String = "H1",
-    val legacyAvailableOnTf: Boolean = true,
-    val legacyTrades: Int,
-    val legacyNetR1x: Double,
-    val legacyNetR2x: Double = 0.0,
-    val legacyPf1x: Double = 0.0,
-    val legacyMaxDdR: Double = 0.0,
-    val legacyEliminated: Boolean = false,
-    val legacyElimReason: String? = null,
-    val rivalTrades: Int,
-    val rivalNetR1x: Double,
-    val rivalNetR2x: Double,
-    val rivalPf1x: Double = 0.0,
-    val rivalMaxDdR: Double = 0.0,
-    val rivalEliminated: Boolean = false,
-    val rivalElimReason: String? = null,
-    val winner: DuelWinner,
-    val eliminatedName: String?
-)
-
 @Immutable
 data class TournamentArenaRow(
     val rank: Int,
     val engineId: String,
     val engineName: String,
     val familyTag: String,
-    val rivalLegacyName: String,
     val status: TournamentStatus,
     val eliminationReason: String?,
     val stats1x: ChallengerBacktestStats,
@@ -80,20 +36,9 @@ data class TournamentReport(
     val datasetLabel: String = "-",
     val minTradesRequired: Int = QuantTournamentEngine.DEFAULT_MIN_WF_TRADES,
     val rows: List<TournamentArenaRow> = emptyList(),
-    val duels: List<TournamentDuelRow> = emptyList(),
-    val rivalWins: Int = 0,
-    val legacyWins: Int = 0,
-    val bothFailedDuels: Int = 0,
-    val pendingDuels: Int = 0,
     val championName: String? = null,
     val eliminatedCount: Int = 0,
     val survivorCount: Int = 0,
-    val zfM15Available: Boolean = false,
-    val zfM15Trades: Int = 0,
-    val zfM15WinRatePct: Double = 0.0,
-    val zfM15NetR: Double = 0.0,
-    val zfM15Pf: Double = 0.0,
-    val zfM15MaxDdR: Double = 0.0,
     val summaryNote: String = ""
 )
 
@@ -117,7 +62,6 @@ data class TournamentLiveRow(
     val engineId: String,
     val engineName: String,
     val familyTag: String,
-    val rivalLegacyName: String,
     val status: TournamentStatus,
     val eliminationReason: String?,
     val stat: EnginePerfStat,
@@ -127,30 +71,24 @@ data class TournamentLiveRow(
 )
 
 /**
- * Darwinian 11-vs-11 Auto-Elimination Arena matching EVERY existing live engine
- * against a strictly orthogonal rival using zero-lookahead causal evaluation
- * and honest, unbiased elimination rules.
+ * Independent 11-Engine Orthogonal Auto-Elimination Arena using strictly causal
+ * walk-forward testing (1x & 2x realistic spread/slippage/commission/swap) and live shadow tracking.
  */
 object QuantTournamentEngine {
 
-    val RIVAL_PAIRINGS: List<RivalPairing> = listOf(
-        RivalPairing("ZF", "ZF-Core", BocpdHawkesEngine.ENGINE_ID, BocpdHawkesEngine.ENGINE_NAME, "ZF-Core", null),
-        RivalPairing("APEX", "APEX-Q", DfaOuEngine.ENGINE_ID, DfaOuEngine.ENGINE_NAME, "APEX-Q V1", OrthogonalQuantEngines.NAME_APEX_Q),
-        RivalPairing("STRAT", "STRAT-X", EvtGpdEngine.ENGINE_ID, EvtGpdEngine.ENGINE_NAME, "STRAT-X V1", OrthogonalQuantEngines.NAME_STRAT_X),
-        RivalPairing("PULSE", "PULSE-V", VarianceRatioEngine.ENGINE_ID, VarianceRatioEngine.ENGINE_NAME, "PULSE-V V1", OrthogonalQuantEngines.NAME_PULSE_V),
-        RivalPairing("MACRO", "MACRO-X", HmmFilterEngine.ENGINE_ID, HmmFilterEngine.ENGINE_NAME, "MACRO-X", null),
-        RivalPairing("SPECTRA", "SPECTRA-Z", GoertzelCycleEngine.ENGINE_ID, GoertzelCycleEngine.ENGINE_NAME, "SPECTRA-Z V1", OrthogonalQuantEngines.NAME_SPECTRA_Z),
-        RivalPairing("VORTEX", "VORTEX-M", VpinKyleEngine.ENGINE_ID, VpinKyleEngine.ENGINE_NAME, "VORTEX-M V1", OrthogonalQuantEngines.NAME_VORTEX_M),
-        RivalPairing("CHRONO", "CHRONO-F", MarkovChainEngine.ENGINE_ID, MarkovChainEngine.ENGINE_NAME, "CHRONO-F V1", OrthogonalQuantEngines.NAME_CHRONO_F),
-        RivalPairing("RELVAL", "RELVAL-G", TheilSenEngine.ENGINE_ID, TheilSenEngine.ENGINE_NAME, "RELVAL-G", null),
-        RivalPairing("ENTROPY", "ENTROPY-K", PermEntropyEngine.ENGINE_ID, PermEntropyEngine.ENGINE_NAME, "ENTROPY-K V1", OrthogonalQuantEngines.NAME_ENTROPY_K),
-        RivalPairing("EMAX", "EMAX-17", CusumSprtEngine.ENGINE_ID, CusumSprtEngine.ENGINE_NAME, "EMAX-17 V1", null)
+    val ALL_IDS: List<String> = listOf(
+        BocpdHawkesEngine.ENGINE_ID,
+        DfaOuEngine.ENGINE_ID,
+        EvtGpdEngine.ENGINE_ID,
+        VarianceRatioEngine.ENGINE_ID,
+        HmmFilterEngine.ENGINE_ID,
+        GoertzelCycleEngine.ENGINE_ID,
+        VpinKyleEngine.ENGINE_ID,
+        MarkovChainEngine.ENGINE_ID,
+        TheilSenEngine.ENGINE_ID,
+        PermEntropyEngine.ENGINE_ID,
+        CusumSprtEngine.ENGINE_ID
     )
-
-    val ALL_IDS: List<String> = RIVAL_PAIRINGS.map { it.rivalId }
-
-    private val RIVAL_TO_LEGACY_NAME: Map<String, String> =
-        RIVAL_PAIRINGS.associate { it.rivalId to it.legacyName }
 
     const val DEFAULT_MIN_WF_TRADES = 10
     const val DEFAULT_MIN_LIVE_DECISIVE = 10
@@ -310,7 +248,6 @@ object QuantTournamentEngine {
                 engineId = s1.engineId,
                 engineName = s1.engineName,
                 familyTag = s1.familyTag,
-                rivalLegacyName = RIVAL_TO_LEGACY_NAME[s1.engineId] ?: "-",
                 status = status,
                 eliminationReason = reason,
                 stats1x = s1,
@@ -349,8 +286,8 @@ object QuantTournamentEngine {
         val elimCount = finalSorted.count { it.status == TournamentStatus.ELIMINATED }
         val survCount = finalSorted.count { it.status == TournamentStatus.CHAMPION || it.status == TournamentStatus.SURVIVOR }
         val note = when {
-            champ != null -> "TF ${timeframe.label} · Juara independen: ${champ.engineName} (2× ${formatR(champ.stats2x.netR)}). $elimCount gugur sendiri; $survCount lolos."
-            elimCount > 0 -> "TF ${timeframe.label} · Belum ada rival lolos semua gerbang (2× ≥ 0 & ≥$minTradesRequired trade). $elimCount gugur."
+            champ != null -> "TF ${timeframe.label} · Juara Arena 11 Ortogonal: ${champ.engineName} (2× ${formatR(champ.stats2x.netR)}, PF ${String.format(Locale.US, "%.2f", champ.stats1x.profitFactor)}). $survCount lolos, $elimCount gugur."
+            elimCount > 0 -> "TF ${timeframe.label} · Belum ada mesin lolos semua gerbang (2× ≥ 0 & ≥$minTradesRequired trade). $elimCount gugur."
             else -> "TF ${timeframe.label} · Belum cukup trade (butuh ≥$minTradesRequired trade/mesin)."
         }
 
@@ -363,194 +300,6 @@ object QuantTournamentEngine {
             championName = champ?.engineName,
             eliminatedCount = elimCount,
             survivorCount = survCount,
-            summaryNote = note
-        )
-    }
-
-    /**
-     * Strictly independent, symmetric, same-timeframe 1-vs-1 duel adjudication.
-     * Both Legacy and Rival MUST run on the exact same [timeframe] bars under identical
-     * 1x and 2x transaction cost rules. Zero cross-pair influence: only direct opponents
-     * decide each duel.
-     */
-    fun attachSameTimeframeDuels(
-        baseReport: TournamentReport,
-        timeframe: TournamentTimeframe,
-        legacyRows1x: List<BacktestRow>,
-        legacyRows2x: List<BacktestRow>,
-        minTradesRequired: Int = baseReport.minTradesRequired
-    ): TournamentReport {
-        val rivalById = baseReport.rows.associateBy { it.engineId }
-        val duels = ArrayList<TournamentDuelRow>(RIVAL_PAIRINGS.size)
-        var rivalWins = 0
-        var legacyWins = 0
-        var bothFailed = 0
-        var pending = 0
-        val rivalUpdateMap = HashMap<String, Pair<TournamentStatus, String?>>()
-
-        for (pair in RIVAL_PAIRINGS) {
-            val matchKey = when (timeframe) {
-                TournamentTimeframe.M15 -> pair.legacyMatchKeyM15
-                TournamentTimeframe.H1 -> pair.legacyMatchKeyH1
-            }
-            val leg1 = matchKey?.let { key -> legacyRows1x.firstOrNull { it.engineName.equals(key, ignoreCase = true) } }
-            val leg2 = matchKey?.let { key -> legacyRows2x.firstOrNull { it.engineName.equals(key, ignoreCase = true) } }
-            val riv = rivalById[pair.rivalId]
-
-            val legTrades = leg1?.totalTrades ?: 0
-            val legNet1 = leg1?.totalNetR ?: 0.0
-            val legNet2 = leg2?.totalNetR ?: legNet1
-            val legPf1 = leg1?.profitFactor ?: 0.0
-            val legDd = leg1?.maxDrawdownR ?: 0.0
-
-            val rivTrades = riv?.stats1x?.trades ?: 0
-            val rivNet1 = riv?.stats1x?.netR ?: 0.0
-            val rivNet2 = riv?.stats2x?.netR ?: 0.0
-            val rivPf1 = riv?.stats1x?.profitFactor ?: 0.0
-            val rivDd = riv?.stats1x?.maxDrawdownR ?: 0.0
-
-            val legAvailable = leg1 != null && leg2 != null
-            val bothReady = legAvailable && legTrades >= minTradesRequired && rivTrades >= minTradesRequired
-
-            val legFail = if (legAvailable && legTrades >= minTradesRequired) {
-                evaluateSelfFailureReason(legTrades, legNet1, legNet2, legPf1, legDd, minTradesRequired)
-            } else null
-            val rivFail = if (rivTrades >= minTradesRequired) {
-                evaluateSelfFailureReason(rivTrades, rivNet1, rivNet2, rivPf1, rivDd, minTradesRequired)
-            } else null
-
-            val winner: DuelWinner
-            var legElim = false
-            var rivElim = false
-            var legReason = legFail
-            var rivReason = rivFail
-            val elimName: String?
-
-            if (!bothReady) {
-                winner = DuelWinner.PENDING
-                pending++
-                // Even if legacy is unavailable on this TF, a rival still faces its own independent rules
-                if (rivFail != null) {
-                    rivElim = true
-                    rivalUpdateMap[pair.rivalId] = TournamentStatus.ELIMINATED to rivFail
-                }
-                elimName = if (!legAvailable && rivElim) pair.rivalName else null
-            } else {
-                val legPassed = legFail == null
-                val rivPassed = rivFail == null
-                when {
-                    rivPassed && !legPassed -> {
-                        winner = DuelWinner.RIVAL
-                        legElim = true
-                        rivalWins++
-                        elimName = pair.legacyName
-                    }
-                    legPassed && !rivPassed -> {
-                        winner = DuelWinner.LEGACY
-                        rivElim = true
-                        legacyWins++
-                        elimName = pair.rivalName
-                    }
-                    !legPassed && !rivPassed -> {
-                        winner = DuelWinner.BOTH_FAILED
-                        legElim = true
-                        rivElim = true
-                        bothFailed++
-                        elimName = "${pair.legacyName} & ${pair.rivalName}"
-                    }
-                    else -> {
-                        // Both passed independent rules -> compare directly on 2x Net R, then 1x PF, then lower MaxDD
-                        val rivWinsDirect = when {
-                            rivNet2 > legNet2 + 1e-6 -> true
-                            legNet2 > rivNet2 + 1e-6 -> false
-                            rivPf1 > legPf1 + 1e-6 -> true
-                            legPf1 > rivPf1 + 1e-6 -> false
-                            else -> rivDd <= legDd
-                        }
-                        if (rivWinsDirect) {
-                            winner = DuelWinner.RIVAL
-                            legElim = true
-                            legReason = "Kalah duel ${timeframe.label} vs ${pair.rivalName} (2× ${formatR(legNet2)} vs ${formatR(rivNet2)})"
-                            rivalWins++
-                            elimName = pair.legacyName
-                        } else {
-                            winner = DuelWinner.LEGACY
-                            rivElim = true
-                            rivReason = "Kalah duel ${timeframe.label} vs ${pair.legacyName} (2× ${formatR(rivNet2)} vs ${formatR(legNet2)})"
-                            legacyWins++
-                            elimName = pair.rivalName
-                        }
-                    }
-                }
-                rivalUpdateMap[pair.rivalId] = if (rivElim) {
-                    TournamentStatus.ELIMINATED to (rivReason ?: "Gugur di duel ${timeframe.label}")
-                } else {
-                    TournamentStatus.SURVIVOR to null
-                }
-            }
-
-            duels.add(
-                TournamentDuelRow(
-                    legacyId = pair.legacyId,
-                    legacyName = pair.legacyName,
-                    rivalId = pair.rivalId,
-                    rivalName = pair.rivalName,
-                    timeframeLabel = timeframe.label,
-                    legacyAvailableOnTf = legAvailable,
-                    legacyTrades = legTrades,
-                    legacyNetR1x = legNet1,
-                    legacyNetR2x = legNet2,
-                    legacyPf1x = legPf1,
-                    legacyMaxDdR = legDd,
-                    legacyEliminated = legElim,
-                    legacyElimReason = legReason,
-                    rivalTrades = rivTrades,
-                    rivalNetR1x = rivNet1,
-                    rivalNetR2x = rivNet2,
-                    rivalPf1x = rivPf1,
-                    rivalMaxDdR = rivDd,
-                    rivalEliminated = rivElim,
-                    rivalElimReason = rivReason,
-                    winner = winner,
-                    eliminatedName = elimName
-                )
-            )
-        }
-
-        val updatedRows = baseReport.rows.map { row ->
-            val upd = rivalUpdateMap[row.engineId]
-            if (upd != null) {
-                row.copy(status = upd.first, eliminationReason = upd.second)
-            } else row
-        }
-        val champRow = updatedRows
-            .filter { it.status == TournamentStatus.SURVIVOR || it.status == TournamentStatus.CHAMPION }
-            .maxByOrNull { it.stats2x.netR }
-        val finalRows = updatedRows.map { r ->
-            when {
-                champRow != null && r.engineId == champRow.engineId -> r.copy(status = TournamentStatus.CHAMPION)
-                r.status == TournamentStatus.CHAMPION && r.engineId != champRow?.engineId -> r.copy(status = TournamentStatus.SURVIVOR)
-                else -> r
-            }
-        }
-        val missingNote = when (timeframe) {
-            TournamentTimeframe.H1 -> "ZF-Core, MACRO-X, RELVAL-G & EMAX-17 belum ada mesin H1 offline (diadu via shadow live)."
-            TournamentTimeframe.M15 -> "ZF-Core, MACRO-X & RELVAL-G belum ada backtest M15 offline (diadu via shadow live)."
-        }
-        val note = "Aturan adil TF ${timeframe.label} (1× & 2× sama persis, analisa independen): " +
-            "Baru $rivalWins · Lama $legacyWins · Keduanya Gugur $bothFailed · Warmup $pending. $missingNote"
-
-        return baseReport.copy(
-            timeframe = timeframe,
-            rows = finalRows,
-            duels = duels,
-            rivalWins = rivalWins,
-            legacyWins = legacyWins,
-            bothFailedDuels = bothFailed,
-            pendingDuels = pending,
-            championName = champRow?.engineName,
-            eliminatedCount = finalRows.count { it.status == TournamentStatus.ELIMINATED },
-            survivorCount = finalRows.count { it.status == TournamentStatus.CHAMPION || it.status == TournamentStatus.SURVIVOR },
             summaryNote = note
         )
     }
@@ -628,7 +377,6 @@ object QuantTournamentEngine {
                 engineId = id,
                 engineName = name,
                 familyTag = fam,
-                rivalLegacyName = RIVAL_TO_LEGACY_NAME[id] ?: "-",
                 status = status,
                 eliminationReason = rec.eliminationReason,
                 stat = rec.stat,

@@ -51,7 +51,8 @@ data class ChallengerBacktestStats(
     val profitFactor: Double = 0.0,
     val maxDrawdownR: Double = 0.0,
     val expectancyR: Double = 0.0,
-    val lowerConfBoundR: Double = 0.0
+    val lowerConfBoundR: Double = 0.0,
+    val tStat: Double = 0.0
 )
 
 /**
@@ -91,7 +92,7 @@ object DfaOuEngine {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): ChallengerSignal {
-        val valid = candles.filter { isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         if (valid.isEmpty()) {
             return emptySignal("INVALID_DATA", "Data candle tidak valid.")
         }
@@ -107,7 +108,7 @@ object DfaOuEngine {
     ): ChallengerSignal {
         if (candles.isEmpty() || index < 0) return emptySignal("INVALID_DATA", "Data candle kosong.")
         val end = min(index, candles.lastIndex)
-        val valid = candles.subList(0, end + 1).filter { isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles.subList(0, end + 1))
         if (valid.isEmpty()) return emptySignal("INVALID_DATA", "Data candle tidak valid.")
         return evaluateAtValid(valid, valid.lastIndex, spreadUsd, slippageUsd, commissionPerOzUsd)
     }
@@ -365,13 +366,17 @@ object DfaOuEngine {
         val theta = -b
         val halfLife = if (theta > 1e-4 && theta < 1.8) ln(2.0) / theta else Double.POSITIVE_INFINITY
 
-        val meanPrice = logPrices.average()
+        // Strictly prior window mean & std to eliminate current-bar self-inclusion in zScore
+        val priorCount = n - 1
+        var priorSum = 0.0
+        for (t in 0 until priorCount) priorSum += logPrices[t]
+        val meanPrice = priorSum / priorCount
         var pVar = 0.0
-        for (v in logPrices) {
-            val d = v - meanPrice
+        for (t in 0 until priorCount) {
+            val d = logPrices[t] - meanPrice
             pVar += d * d
         }
-        val pStd = sqrt(max(pVar / n, 1e-10))
+        val pStd = sqrt(max(pVar / priorCount, 1e-10))
         val zScore = ((logPrices.last() - meanPrice) / pStd).coerceIn(-5.0, 5.0)
         val driftSlope = logPrices.last() - logPrices.first()
         return OuFit(halfLifeBars = halfLife, zScore = zScore, driftSlope = driftSlope)
@@ -391,12 +396,23 @@ object DfaOuEngine {
             c.high >= c.low
 }
 
+internal fun sanitizeChallengerCandles(candles: List<Candle>): List<Candle> {
+    if (candles.isEmpty()) return emptyList()
+    return candles
+        .asSequence()
+        .filter { DfaOuEngine.isValidCandle(it) }
+        .sortedBy { it.timestampMs }
+        .distinctBy { it.timestampMs }
+        .toList()
+}
+
 /**
  * Shared strictly-causal single-pass walk-forward runner used by all orthogonal challenger engines.
+ * - Sorts, deduplicates, and filters invalid OHLC bars before evaluation.
  * - Signal evaluated at closed bar `i` using strictly `0..i`.
- * - Filled at bar `i + 1` open.
+ * - Filled conservatively at bar `i + 1` open with Bid/Ask half-spread + rollover 2.5x spread.
+ * - Deducts triple-Wednesday overnight swap and protects weekend/holiday gaps (>6h).
  * - Conservative SL-first tie-break when both SL and TP1 are touched within the same bar.
- * - Round-trip cost deducted as `costMultiplier * (spreadUsd + slippageUsd + commissionPerOzUsd)`.
  */
 internal fun runCausalChallengerBacktest(
     engineId: String,
@@ -410,14 +426,17 @@ internal fun runCausalChallengerBacktest(
     costMultiplier: Double,
     tp1Rr: Double,
     timeStopBars: Int,
+    dailySwapUsdPerOz: Double = 0.08,
+    gapThresholdMs: Long = 6L * 3_600_000L,
     evaluator: (valid: List<Candle>, idx: Int, effSpread: Double, effSlip: Double, effComm: Double) -> ChallengerSignal
 ): ChallengerBacktestStats {
-    val valid = candles.filter { DfaOuEngine.isValidCandle(it) }
+    val valid = sanitizeChallengerCandles(candles)
     val safeMult = if (costMultiplier.isFinite() && costMultiplier >= 0.0) costMultiplier else 1.0
     val effSpread = (if (spreadUsd.isFinite() && spreadUsd >= 0.0) spreadUsd else 0.25) * safeMult
     val effSlip = (if (slippageUsd.isFinite() && slippageUsd >= 0.0) slippageUsd else 0.20) * safeMult
     val effComm = (if (commissionPerOzUsd.isFinite() && commissionPerOzUsd >= 0.0) commissionPerOzUsd else 0.07) * safeMult
-    val rtCost = effSpread + effSlip + effComm
+    val safeDailySwap = if (dailySwapUsdPerOz.isFinite() && dailySwapUsdPerOz >= 0.0) dailySwapUsdPerOz else 0.08
+    val baseExtraCost = effSlip + effComm
 
     if (valid.size <= minWarmupBars + 2) {
         return ChallengerBacktestStats(
@@ -446,61 +465,102 @@ internal fun runCausalChallengerBacktest(
     var posTp = 0.0
     var posRisk = 0.0
     var posOpenIdx = 0
+    var posOpenTsMs = 0L
+    var lastSwapTsMs = 0L
+    var posSwapDays = 0
 
     for (i in minWarmupBars until valid.size) {
         val bar = valid[i]
+        val barSpread = if (MarketSessionClock.isNyRolloverBlackout(bar.timestampMs)) effSpread * 2.5 else effSpread
+        val halfSpread = barSpread * 0.5
         if (inPos) {
             val isBuy = posDir == ApexDirection.BUY
-            val hitSl = if (isBuy) bar.low <= posSl else bar.high >= posSl
-            val hitTp = if (isBuy) bar.high >= posTp else bar.low <= posTp
-            val held = i - posOpenIdx
-
-            var closedR: Double? = null
-            when {
-                hitSl -> {
-                    val exitFill = if (isBuy) min(bar.open, posSl) else max(bar.open, posSl)
-                    val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
-                    closedR = (rawPnl - rtCost) / posRisk
-                    losses++
+            val prevBar = valid[i - 1]
+            val gapDetected = gapThresholdMs > 0L && (bar.timestampMs - prevBar.timestampMs) > gapThresholdMs
+            if (gapDetected) {
+                val exitMid = prevBar.close
+                val exitFill = if (isBuy) exitMid - halfSpread else exitMid + halfSpread
+                val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                val totalCost = baseExtraCost + posSwapDays * safeDailySwap
+                val closedR = (rawPnl - totalCost) / posRisk
+                if (closedR.isFinite()) {
+                    equityR += closedR
+                    tradeRs.add(closedR)
+                    if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
+                    if (equityR > peakR) peakR = equityR
+                    val dd = peakR - equityR
+                    if (dd > maxDdR) maxDdR = dd
                 }
-                hitTp -> {
-                    val exitFill = if (isBuy) max(bar.open, posTp) else min(bar.open, posTp)
-                    val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
-                    closedR = (rawPnl - rtCost) / posRisk
-                    wins++
-                }
-                held >= timeStopBars -> {
-                    val rawPnl = if (isBuy) bar.close - posEntry else posEntry - bar.close
-                    closedR = (rawPnl - rtCost) / posRisk
-                    timeStops++
-                }
-            }
-            if (closedR != null && closedR.isFinite()) {
-                equityR += closedR
-                tradeRs.add(closedR)
-                if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
-                if (equityR > peakR) peakR = equityR
-                val dd = peakR - equityR
-                if (dd > maxDdR) maxDdR = dd
+                timeStops++
                 inPos = false
+            } else {
+                if (bar.timestampMs > lastSwapTsMs) {
+                    posSwapDays += MarketSessionClock.computeSwapDaysWithTripleWednesday(lastSwapTsMs, bar.timestampMs)
+                    lastSwapTsMs = bar.timestampMs
+                }
+                val effOpen = if (isBuy) bar.open - halfSpread else bar.open + halfSpread
+                val effHigh = if (isBuy) bar.high - halfSpread else bar.high + halfSpread
+                val effLow = if (isBuy) bar.low - halfSpread else bar.low + halfSpread
+                val effClose = if (isBuy) bar.close - halfSpread else bar.close + halfSpread
+                val hitSl = if (isBuy) effLow <= posSl else effHigh >= posSl
+                val hitTp = if (isBuy) effHigh >= posTp else effLow <= posTp
+                val held = i - posOpenIdx
+                val swapUsd = posSwapDays * safeDailySwap
+                val totalCost = baseExtraCost + swapUsd
+
+                var closedR: Double? = null
+                when {
+                    hitSl -> {
+                        val exitFill = if (isBuy) min(effOpen, posSl) else max(effOpen, posSl)
+                        val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                        closedR = (rawPnl - totalCost) / posRisk
+                        losses++
+                    }
+                    hitTp -> {
+                        val exitFill = if (isBuy) max(effOpen, posTp) else min(effOpen, posTp)
+                        val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                        closedR = (rawPnl - totalCost) / posRisk
+                        wins++
+                    }
+                    held >= timeStopBars -> {
+                        val rawPnl = if (isBuy) effClose - posEntry else posEntry - effClose
+                        closedR = (rawPnl - totalCost) / posRisk
+                        timeStops++
+                    }
+                }
+                if (closedR != null && closedR.isFinite()) {
+                    equityR += closedR
+                    tradeRs.add(closedR)
+                    if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
+                    if (equityR > peakR) peakR = equityR
+                    val dd = peakR - equityR
+                    if (dd > maxDdR) maxDdR = dd
+                    inPos = false
+                }
             }
         }
 
         if (!inPos && i < valid.lastIndex) {
-            val sig = evaluator(valid, i, effSpread, effSlip, effComm)
+            val sig = evaluator(valid, i, barSpread, effSlip, effComm)
             if (sig.isActionable && sig.riskUsd >= 2.0) {
-                val nextOpen = valid[i + 1].open
+                val nextBar = valid[i + 1]
+                val nextSpread = if (MarketSessionClock.isNyRolloverBlackout(nextBar.timestampMs)) effSpread * 2.5 else effSpread
+                val entryHalf = nextSpread * 0.5
                 val isBuy = sig.direction == ApexDirection.BUY
-                val newSl = if (isBuy) nextOpen - sig.riskUsd else nextOpen + sig.riskUsd
-                val newTp = if (isBuy) nextOpen + sig.riskUsd * tp1Rr else nextOpen - sig.riskUsd * tp1Rr
-                if (nextOpen > 0.0 && newSl > 0.0 && newTp > 0.0) {
+                val nextFill = if (isBuy) nextBar.open + entryHalf else nextBar.open - entryHalf
+                val newSl = if (isBuy) nextFill - sig.riskUsd else nextFill + sig.riskUsd
+                val newTp = if (isBuy) nextFill + sig.riskUsd * tp1Rr else nextFill - sig.riskUsd * tp1Rr
+                if (nextFill > 0.0 && newSl > 0.0 && newTp > 0.0) {
                     inPos = true
                     posDir = sig.direction
-                    posEntry = nextOpen
+                    posEntry = nextFill
                     posSl = newSl
                     posTp = newTp
                     posRisk = sig.riskUsd
                     posOpenIdx = i + 1
+                    posOpenTsMs = nextBar.timestampMs
+                    lastSwapTsMs = posOpenTsMs
+                    posSwapDays = 0
                 }
             }
         }
@@ -516,6 +576,15 @@ internal fun runCausalChallengerBacktest(
     }
     val expR = if (totalTrades > 0) equityR / totalTrades.toDouble() else 0.0
     val lcb = computeLowerConfBoundR(tradeRs, expR)
+    val tStat = if (tradeRs.size >= 2) {
+        var varSum = 0.0
+        for (r in tradeRs) {
+            val d = r - expR
+            varSum += d * d
+        }
+        val sd = sqrt(max(varSum / (tradeRs.size - 1), 0.0))
+        if (sd > 1e-12) expR / (sd / sqrt(tradeRs.size.toDouble())) else 0.0
+    } else 0.0
 
     return ChallengerBacktestStats(
         engineId = engineId,
@@ -532,7 +601,8 @@ internal fun runCausalChallengerBacktest(
         profitFactor = pf,
         maxDrawdownR = maxDdR,
         expectancyR = expR,
-        lowerConfBoundR = lcb
+        lowerConfBoundR = lcb,
+        tStat = tStat
     )
 }
 

@@ -783,7 +783,7 @@ class FreeMarketClient internal constructor(
 
     private fun findPreviousNyTradingDayClose(candles: List<Candle>): Double? {
         if (candles.isEmpty()) return null
-        // Use canonical 17:00 ET trading-day rollover matching MarketSessionClock & RelValSpreadEngine
+        // Use canonical 17:00 ET trading-day rollover matching MarketSessionClock
         val latestDay = MarketSessionClock.nyDayKey(candles.last().timestampMs)
         for (i in candles.lastIndex - 1 downTo 0) {
             val c = candles[i]

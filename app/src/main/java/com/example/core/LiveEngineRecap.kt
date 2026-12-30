@@ -56,17 +56,17 @@ object LiveEngineRecapCalculator {
     const val PRIOR_TRADES = 10.0
 
     val ENGINE_METADATA: List<LiveEngineMeta> = listOf(
-        LiveEngineMeta("ZF", "ZF-Core V3.0", "ZF", "Playbook A–D"),
-        LiveEngineMeta("APEX", "APEX-Q V1", "APX", "Trend / Mom"),
-        LiveEngineMeta("STRAT", "STRAT-X V1", "STR", "Struktur Pasar"),
-        LiveEngineMeta("PULSE", "PULSE-V V1", "PLS", "Volatilitas"),
-        LiveEngineMeta("MACRO", "MACRO-X V1", "MAC", "Makro · ATR*"),
-        LiveEngineMeta("SPECTRA", "SPECTRA-Z V1", "SPC", "Spektral / Level"),
-        LiveEngineMeta("VORTEX", "VORTEX-M V1", "VTX", "Mikrostruktur"),
-        LiveEngineMeta("CHRONO", "CHRONO-F V1", "CHR", "Waktu / Sesi"),
-        LiveEngineMeta("RELVAL", "RELVAL-G V1", "RVL", "Cross-Asset"),
-        LiveEngineMeta("ENTROPY", "ENTROPY-K V1", "ENT", "Fisika / Kalman"),
-        LiveEngineMeta("EMAX", "EMAX-17 V1", "EMX", "EMA 17/65 · ADX")
+        LiveEngineMeta("BOCPDH", "BOCPD-H", "BCP", "Change-Point · Hawkes"),
+        LiveEngineMeta("DFAOU", "DFA-OU", "DFA", "Fraktal · Half-Life"),
+        LiveEngineMeta("EVTGPD", "EVT-GPD", "EVT", "Ekstrem · Tail POT"),
+        LiveEngineMeta("VARVR", "VAR-VR", "VR", "Variance Ratio · Parkin"),
+        LiveEngineMeta("HMM3", "HMM-3", "HMM", "Hidden Markov · 3-State"),
+        LiveEngineMeta("GOERTZ", "GOERTZEL-P", "GRZ", "DFT Siklus · Fase"),
+        LiveEngineMeta("VPINK", "VPIN-K", "VPN", "Toksisitas · Kyle λ"),
+        LiveEngineMeta("MARKOV", "MARKOV-T", "MKV", "Rantai Markov · Laplace"),
+        LiveEngineMeta("THEILS", "THEIL-S", "THS", "Theil-Sen · Kendall τ"),
+        LiveEngineMeta("PERME", "PERM-E", "PME", "Bandt-Pompe · Ordinal"),
+        LiveEngineMeta("CUSUM", "CUSUM-SPRT", "CSM", "Sekuensial · Yang-Zhang")
     )
 
     private val META_INDEX: Map<String, Int> =

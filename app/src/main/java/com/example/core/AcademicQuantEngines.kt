@@ -153,7 +153,16 @@ object AcademicQuantEngines {
         slippageUsd: Double = 0.20,
         commissionPerOzUsd: Double = 0.07
     ): List<AcademicEngineSignal> {
-        val sorted = candles.sortedBy { it.timestampMs }.distinctBy { it.timestampMs }
+        val sorted = candles
+            .asSequence()
+            .filter {
+                it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite() &&
+                    it.open > 0.0 && it.high > 0.0 && it.low > 0.0 && it.close > 0.0 &&
+                    it.high >= it.low
+            }
+            .sortedBy { it.timestampMs }
+            .distinctBy { it.timestampMs }
+            .toList()
         if (sorted.size <= MIN_WARMUP_BARS) {
             return ALL_NAMES.map { name ->
                 AcademicEngineSignal(
@@ -458,20 +467,12 @@ object AcademicQuantEngines {
  * - V1 Legacy (7): APEX-Q, STRAT-X, PULSE-V, SPECTRA-Z, VORTEX-M, CHRONO-F, ENTROPY-K
  * - V2 Orthogonal (7): STRAT-X V2, APEX-Q V2, ENTROPY-K V2, PULSE-V V2, SPECTRA-Z V2, CHRONO-F V2, VORTEX-M V2
  * - V3 Academic (3): EWMAC-C V1, VOLTGT-T V1, SESSDRIFT-L V1
+ * - New Orthogonal Arena (11): BOCPD-H, DFA-OU, EVT-GPD, VAR-VR, HMM-3, GOERTZEL-P, VPIN-K, MARKOV-T, THEIL-S, PERM-E, CUSUM-SPRT
  */
 object AllEnginesRecap {
 
     private const val DAY_MS = 86_400_000L
     private const val H1_MS = 60L * 60_000L
-    private val V1_ENGINE_NAMES = listOf(
-        "APEX-Q V1",
-        "STRAT-X V1",
-        "PULSE-V V1",
-        "SPECTRA-Z V1",
-        "VORTEX-M V1",
-        "CHRONO-F V1",
-        "ENTROPY-K V1"
-    )
 
     private data class SimResult(
         val netR: Double,
@@ -951,27 +952,45 @@ object AllEnginesRecap {
             closeBeforeGap = closeBeforeGap
         )
 
-        // 3. Legacy V1 (7 engines) — run on M15 with exact untruncated splits & swap parity
-        val v1Triple = if (candlesM15.size >= 65) {
-            BacktestEngine.runLegacyWithSplits(
-                candlesM15 = candlesM15,
-                candlesH1 = candlesH1,
-                spreadUsd = spreadUsd,
-                slippageUsd = slippageUsd,
-                commissionPerOzUsd = commissionPerOzUsd,
-                basisOffsetUsd = basisOffsetUsd,
-                closeBeforeGap = closeBeforeGap,
-                dailySwapUsdPerOz = dailySwapUsdPerOz,
-                fullHistory = fullHistory
-            )
-        } else null
-        val v1Report = v1Triple?.first
-        val v1Rets = v1Triple?.second.orEmpty()
-        val v1Splits = v1Triple?.third.orEmpty()
-        val v1RowMap = v1Report?.rows?.associateBy { it.engineName } ?: emptyMap()
+        // 3. New Orthogonal Arena (11 engines) — evaluated on the exact same preferred bars
+        val orthoStats: List<ChallengerBacktestStats> = listOf(
+            BocpdHawkesEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0, if (preferred === candlesH1) "H1" else "M15", dailySwapUsdPerOz = dailySwapUsdPerOz, gapThresholdMs = gapMs)
+                .let { b ->
+                    ChallengerBacktestStats(
+                        engineId = BocpdHawkesEngine.ENGINE_ID,
+                        engineName = BocpdHawkesEngine.ENGINE_NAME,
+                        familyTag = "Change-Point · Hawkes",
+                        costMultiplier = b.costMultiplier,
+                        barsEvaluated = b.barsEvaluated,
+                        trades = b.trades,
+                        wins = b.wins,
+                        losses = b.losses,
+                        timeStops = b.timeStops,
+                        winRatePct = b.winRatePct,
+                        netR = b.netR,
+                        profitFactor = b.profitFactor,
+                        maxDrawdownR = b.maxDrawdownR,
+                        expectancyR = b.expectancyR,
+                        lowerConfBoundR = 0.0,
+                        tStat = 0.0
+                    )
+                },
+            DfaOuEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            EvtGpdEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            VarianceRatioEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            HmmFilterEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            GoertzelCycleEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            VpinKyleEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            MarkovChainEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            TheilSenEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            PermEntropyEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0),
+            CusumSprtEngine.runBacktest(preferred, spreadUsd, slippageUsd, commissionPerOzUsd, 1.0)
+        )
 
-        // Cross-sectional Sharpe variance across all 17 engines
-        val sharpes = ArrayList<Double>(17)
+        val totalEngineCount = AcademicQuantEngines.ALL_NAMES.size + OrthogonalQuantEngines.ALL_NAMES.size + orthoStats.size
+
+        // Cross-sectional Sharpe variance across all active engines (V3 + V2 + 11 Orthogonal)
+        val sharpes = ArrayList<Double>(totalEngineCount)
         fun collectSr(rets: List<Double>) {
             if (rets.size >= 5) {
                 val mu = rets.average()
@@ -981,21 +1000,19 @@ object AllEnginesRecap {
         }
         AcademicQuantEngines.ALL_NAMES.forEach { collectSr(v3Rets[it].orEmpty()) }
         OrthogonalQuantEngines.ALL_NAMES.forEach { collectSr(v2Rets[it].orEmpty()) }
-        V1_ENGINE_NAMES.forEach { collectSr(v1Rets[it].orEmpty()) }
 
         val varSr = if (sharpes.size >= 2) {
             val muSr = sharpes.average()
             sharpes.sumOf { (it - muSr) * (it - muSr) } / (sharpes.size - 1)
         } else 0.0
 
-        val rawRows = ArrayList<BacktestRow>(17)
-        val entries = ArrayList<EngineLeaderboardEntry>(17)
+        val rawRows = ArrayList<BacktestRow>(totalEngineCount)
+        val entries = ArrayList<EngineLeaderboardEntry>(totalEngineCount)
 
-        fun addEngine(name: String, group: String, row: BacktestRow, rets: List<Double>, split: DirectionalSplit) {
-            val tStat = computeTStat(rets)
-            val dsrPct = AcademicQuantEngines.computeDeflatedSharpePct(rets, numTrials = 17, crossSectionalVarSr = varSr)
+        fun addEngine(name: String, group: String, row: BacktestRow, rets: List<Double>, split: DirectionalSplit, explicitTStat: Double? = null) {
+            val tStat = explicitTStat ?: computeTStat(rets)
+            val dsrPct = AcademicQuantEngines.computeDeflatedSharpePct(rets, numTrials = totalEngineCount, crossSectionalVarSr = varSr)
             val verdict = classifyVerdict(row.totalTrades, row.totalNetR, row.profitFactor, tStat, dsrPct)
-            // Ensure buyTrades + sellTrades == totalTrades even for legacy V1 rows truncated by MAX_TRADE_LOG
             val safeSplit = if (split.buyTrades + split.sellTrades == row.totalTrades) {
                 split
             } else {
@@ -1045,9 +1062,20 @@ object AllEnginesRecap {
             val row = v2RowMap[name] ?: Accum(name).toRow()
             addEngine(name, "V2 Ortogonal", row, v2Rets[name].orEmpty(), v2Splits[name] ?: DirectionalSplit())
         }
-        for (name in V1_ENGINE_NAMES) {
-            val row = v1RowMap[name] ?: Accum(name).toRow()
-            addEngine(name, "V1 Legacy", row, v1Rets[name].orEmpty(), v1Splits[name] ?: DirectionalSplit())
+        for (s in orthoStats) {
+            val row = BacktestRow(
+                engineName = s.engineName,
+                totalTrades = s.trades,
+                wins = s.wins,
+                losses = s.losses,
+                winRatePct = s.winRatePct,
+                profitFactor = s.profitFactor,
+                totalNetR = s.netR,
+                maxDrawdownR = s.maxDrawdownR,
+                timeStops = s.timeStops,
+                expectancyR = s.expectancyR
+            )
+            addEngine(s.engineName, "11 Ortogonal", row, emptyList(), DirectionalSplit(buyTrades = s.trades, buyNetR = s.netR, buyPf = s.profitFactor), explicitTStat = s.tStat)
         }
 
         val sortedEntries = entries.sortedWith(
@@ -1058,9 +1086,9 @@ object AllEnginesRecap {
         val rowLookup = rawRows.associateBy { it.engineName }
         val sortedRows = sortedEntries.mapNotNull { rowLookup[it.engineName] }
 
-        val combinedTrades = (v3Report.trades + v2Report.trades + (v1Report?.trades ?: emptyList()))
+        val combinedTrades = (v3Report.trades + v2Report.trades)
             .take(BacktestEngine.MAX_TRADE_LOG)
-        val avgCostDrag = listOf(v3Report.costDragPerTradeR, v2Report.costDragPerTradeR, v1Report?.costDragPerTradeR ?: 0.0)
+        val avgCostDrag = listOf(v3Report.costDragPerTradeR, v2Report.costDragPerTradeR)
             .filter { it > 0.0 }
             .let { if (it.isEmpty()) 0.0 else it.average() }
         val proven = sortedEntries.count { it.verdict == "TERBUKTI" }
@@ -1068,7 +1096,8 @@ object AllEnginesRecap {
         val top = sortedEntries.firstOrNull()
         val summary = String.format(
             Locale.US,
-            "Rekap 17 Mesin (%s · %s · swap $%.2f/hr): %d TERBUKTI · %d MODERAT · Top: %s (%+.1fR, PF %.2f)",
+            "Rekap %d Mesin Baru (%s · %s · swap $%.2f/hr): %d TERBUKTI · %d MODERAT · Top: %s (%+.1fR, PF %.2f)",
+            totalEngineCount,
             evalLabel,
             exitLabel,
             dailySwapUsdPerOz,
@@ -1091,8 +1120,8 @@ object AllEnginesRecap {
             summary = summary,
             inSampleRow = v3Report.inSampleRow ?: v2Report.inSampleRow,
             outOfSampleRow = v3Report.outOfSampleRow ?: v2Report.outOfSampleRow,
-            gapClosedCount = v3Report.gapClosedCount + v2Report.gapClosedCount + (v1Report?.gapClosedCount ?: 0),
-            highCostTrades = v3Report.highCostTrades + v2Report.highCostTrades + (v1Report?.highCostTrades ?: 0),
+            gapClosedCount = v3Report.gapClosedCount + v2Report.gapClosedCount,
+            highCostTrades = v3Report.highCostTrades + v2Report.highCostTrades,
             basisOffsetUsd = basisOffsetUsd,
             oosGatePassed = v3Report.oosGatePassed || v2Report.oosGatePassed
         )
@@ -1105,8 +1134,8 @@ object AllEnginesRecap {
             rows = recap.rows,
             note = String.format(
                 Locale.US,
-                "Leaderboard 17 mesin (V2/V3 %s · V1 M15 bila ≥65 bar · %s · biaya $%.2f/oz · swap $%.2f/hr · varSR=%.4f).",
-                recap.evaluatedLabel, recap.exitModeLabel, totalCostUsd, recap.dailySwapUsdPerOz, recap.crossSectionalVarSr
+                "Leaderboard %d mesin baru (V3 Academic 3 · V2 Ortogonal 7 · Arena Ortogonal 11 · %s · %s · biaya $%.2f/oz · swap $%.2f/hr · varSR=%.4f).",
+                recap.entries.size, recap.evaluatedLabel, recap.exitModeLabel, totalCostUsd, recap.dailySwapUsdPerOz, recap.crossSectionalVarSr
             ),
             walkForwardSummary = recap.summary,
             inSampleRow = recap.inSampleRow,
@@ -1114,7 +1143,7 @@ object AllEnginesRecap {
             trades = recap.trades,
             highCostTrades = recap.highCostTrades,
             basisOffsetUsd = recap.basisOffsetUsd,
-            profileLabel = "Rekap Semua (17)",
+            profileLabel = "Rekap Semua (${recap.entries.size})",
             oosGatePassed = recap.oosGatePassed,
             consensusRowName = recap.entries.firstOrNull()?.engineName ?: "Top Engine",
             gapClosedCount = recap.gapClosedCount,

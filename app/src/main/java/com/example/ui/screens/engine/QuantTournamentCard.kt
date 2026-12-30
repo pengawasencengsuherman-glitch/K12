@@ -40,9 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.core.DuelWinner
 import com.example.core.EngineSnapshot
-import com.example.core.TournamentDuelRow
 import com.example.core.TournamentLiveRow
 import com.example.core.TournamentReport
 import com.example.core.TournamentStatus
@@ -79,7 +77,6 @@ internal fun QuantTournamentCard(
     onResetTournament: () -> Unit
 ) {
     var expandAllLive by rememberSaveable { mutableStateOf(false) }
-    var showDuelsTab by rememberSaveable { mutableStateOf(true) }
 
     val autoElim = snapshot.tournamentAutoElimEnabled
     val liveRows = snapshot.tournamentLiveRows
@@ -92,23 +89,22 @@ internal fun QuantTournamentCard(
         modifier = Modifier.testTag("quant_tournament_card")
     ) {
         SectionHeader(
-            title = "Arena 11 vs 11 · Semua Mesin Dapat Lawan",
+            title = "Arena 11 Mesin Ortogonal Baru",
             badge = when {
                 champName != null -> "JUARA: $champName"
                 elimLiveCount > 0 -> "$elimLiveCount GUGUR"
-                else -> "11 DUEL"
+                else -> "11 MESIN"
             },
             badgeColor = if (champName != null) EmeraldBuy else BullionGold
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Analisa masing-masing independen tanpa saling memengaruhi. Pertandingan memakai TF sama (${selectedTimeframe.label}) dan aturan biaya 1× & 2× sama persis; yang kalah atau gagal otomatis gugur.",
+            text = "Kualifikasi walk-forward kausal independen (${selectedTimeframe.label}) dengan biaya realistik 1× & 2× (spread, rollover, swap Rabu 3×, guard gap akhir pekan).",
             style = MaterialTheme.typography.labelSmall,
             color = InkSecondary
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Auto-Elimination toggle row (48.dp min touch target)
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = ElevatedGraphite,
@@ -125,16 +121,16 @@ internal fun QuantTournamentCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Auto-Eliminasi Mesin Kalah",
+                        text = "Auto-Eliminasi Mesin Gagal",
                         style = MaterialTheme.typography.labelMedium,
                         color = InkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (autoElim) {
-                            "Aktif · yang kalah duel / gagal biaya 2× / shadow rugi (≥10t) otomatis dimatikan."
+                            "Aktif · mesin gagal biaya 2× / DD tinggi / shadow rugi (≥10t) otomatis dinonaktifkan."
                         } else {
-                            "Nonaktif · seluruh 11 rival tetap berjalan tanpa eliminasi."
+                            "Nonaktif · seluruh 11 mesin ortogonal tetap berjalan tanpa eliminasi."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = InkTertiary,
@@ -167,7 +163,7 @@ internal fun QuantTournamentCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "STATUS LIVE (${liveRows.size} RIVAL) · ${liveRows.count { it.status != TournamentStatus.ELIMINATED }} AKTIF",
+                    text = "STATUS LIVE (${liveRows.size} MESIN) · ${liveRows.count { it.status != TournamentStatus.ELIMINATED }} AKTIF",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkTertiary,
                     fontWeight = FontWeight.Bold,
@@ -177,7 +173,7 @@ internal fun QuantTournamentCard(
                 )
                 Icon(
                     imageVector = if (expandAllLive) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = "Tampilkan semua 11 rival",
+                    contentDescription = "Tampilkan semua 11 mesin",
                     tint = BullionGold,
                     modifier = Modifier.size(20.dp)
                 )
@@ -190,7 +186,7 @@ internal fun QuantTournamentCard(
             }
             if (!expandAllLive && liveRows.size > 4) {
                 Text(
-                    text = "+ ${liveRows.size - 4} pasangan rival lainnya (ketuk header di atas untuk membuka semua).",
+                    text = "+ ${liveRows.size - 4} mesin ortogonal lainnya (ketuk header di atas untuk membuka semua).",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkTertiary,
                     modifier = Modifier.padding(top = 4.dp)
@@ -204,7 +200,7 @@ internal fun QuantTournamentCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ModeChipButton(
-                label = "H1 vs H1",
+                label = "Arena H1",
                 selected = selectedTimeframe == TournamentTimeframe.H1,
                 onClick = { onSelectTimeframe(TournamentTimeframe.H1) },
                 modifier = Modifier
@@ -212,7 +208,7 @@ internal fun QuantTournamentCard(
                     .testTag("tournament_tf_h1")
             )
             ModeChipButton(
-                label = "M15 vs M15",
+                label = "Arena M15",
                 selected = selectedTimeframe == TournamentTimeframe.M15,
                 onClick = { onSelectTimeframe(TournamentTimeframe.M15) },
                 modifier = Modifier
@@ -249,9 +245,9 @@ internal fun QuantTournamentCard(
                         color = BullionGold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mengadu di ${selectedTimeframe.label}…", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("Menilai di ${selectedTimeframe.label}…", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 } else {
-                    Text("Adu 11 vs 11 (${selectedTimeframe.label})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("Uji Walk-Forward (${selectedTimeframe.label})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
             OutlinedButton(
@@ -269,62 +265,30 @@ internal fun QuantTournamentCard(
 
         if (report != null) {
             Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MetricCell(
-                        label = "BARU",
-                        value = "${report.rivalWins}",
-                        valueColor = if (report.rivalWins > report.legacyWins) EmeraldBuy else BullionGold,
-                        subtext = "menang ${report.timeframe.label}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "LAMA",
-                        value = "${report.legacyWins}",
-                        valueColor = if (report.legacyWins > report.rivalWins) EmeraldBuy else InkPrimary,
-                        subtext = "menang ${report.timeframe.label}",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MetricCell(
-                        label = "2-2 GUGUR",
-                        value = "${report.bothFailedDuels}",
-                        valueColor = if (report.bothFailedDuels > 0) CrimsonSell else InkSecondary,
-                        subtext = "keduanya gagal",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "WARMUP",
-                        value = "${report.pendingDuels}",
-                        valueColor = AmberGate,
-                        subtext = "belum ada/kurang",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ModeChipButton(
-                    label = "11 Duel 1-vs-1",
-                    selected = showDuelsTab,
-                    onClick = { showDuelsTab = true },
-                    modifier = Modifier.weight(1f).testTag("tournament_tab_duels")
+                MetricCell(
+                    label = "LOLOS 2×",
+                    value = "${report.survivorCount}",
+                    valueColor = if (report.survivorCount > 0) EmeraldBuy else BullionGold,
+                    subtext = "TF ${report.timeframe.label}",
+                    modifier = Modifier.weight(1f)
                 )
-                ModeChipButton(
-                    label = "Klasemen 1×/2×",
-                    selected = !showDuelsTab,
-                    onClick = { showDuelsTab = false },
-                    modifier = Modifier.weight(1f).testTag("tournament_tab_rank")
+                MetricCell(
+                    label = "GUGUR",
+                    value = "${report.eliminatedCount}",
+                    valueColor = if (report.eliminatedCount > 0) CrimsonSell else InkSecondary,
+                    subtext = "gagal uji",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCell(
+                    label = "JUARA",
+                    value = report.championName ?: "—",
+                    valueColor = if (report.championName != null) EmeraldBuy else SlateMuted,
+                    subtext = "skor terbaik",
+                    modifier = Modifier.weight(1f)
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -338,77 +302,72 @@ internal fun QuantTournamentCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Dataset: ${report.datasetLabel} · TF ${report.timeframe.label} vs ${report.timeframe.label}",
+                        text = "Dataset: ${report.datasetLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSecondary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (showDuelsTab && report.duels.isNotEmpty()) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text("Duel (${report.timeframe.label})", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(1.45f))
-                            Text("Lama 2×", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.75f))
-                            Text("Baru 2×", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.75f))
-                            Text("Hasil", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(1.05f))
-                        }
-                        report.duels.forEach { d ->
-                            DuelResultRow(d)
-                        }
-                    } else {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text("Rival", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(1.35f))
-                            Text("N", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.45f))
-                            Text("1× R", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.75f))
-                            Text("2× R", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.75f))
-                            Text("Status", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.95f))
-                        }
-                        report.rows.forEach { row ->
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = row.engineName,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (row.status == TournamentStatus.ELIMINATED) SlateMuted else InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1.35f)
-                                    )
-                                    Text(
-                                        text = "${row.stats1x.trades}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                                        color = InkPrimary,
-                                        modifier = Modifier.weight(0.45f)
-                                    )
-                                    Text(
-                                        text = if (row.stats1x.trades > 0) String.format(Locale.US, "%+.1f", row.stats1x.netR) else "—",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                                        color = if (row.stats1x.trades == 0) SlateMuted else if (row.stats1x.netR >= 0.0) EmeraldBuy else CrimsonSell,
-                                        modifier = Modifier.weight(0.75f)
-                                    )
-                                    Text(
-                                        text = if (row.stats2x.trades > 0) String.format(Locale.US, "%+.1f", row.stats2x.netR) else "—",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                                        color = if (row.stats2x.trades == 0) SlateMuted else if (row.stats2x.netR >= 0.0) EmeraldBuy else CrimsonSell,
-                                        modifier = Modifier.weight(0.75f)
-                                    )
-                                    Text(
-                                        text = row.status.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = statusColor(row.status),
-                                        maxLines = 1,
-                                        modifier = Modifier.weight(0.95f)
-                                    )
-                                }
-                                if (!row.eliminationReason.isNullOrBlank() && row.status == TournamentStatus.ELIMINATED) {
-                                    Text(
-                                        text = "↳ ${row.eliminationReason}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = CrimsonSell.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("Mesin", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(1.3f))
+                        Text("N", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.45f))
+                        Text("1× R", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.7f))
+                        Text("2× R", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.7f))
+                        Text("t", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.6f))
+                        Text("Status", style = MaterialTheme.typography.labelSmall, color = InkTertiary, modifier = Modifier.weight(0.85f))
+                    }
+                    report.rows.forEach { row ->
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = row.engineName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (row.status == TournamentStatus.ELIMINATED) SlateMuted else InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1.3f)
+                                )
+                                Text(
+                                    text = "${row.stats1x.trades}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                    color = InkPrimary,
+                                    modifier = Modifier.weight(0.45f)
+                                )
+                                Text(
+                                    text = if (row.stats1x.trades > 0) String.format(Locale.US, "%+.1f", row.stats1x.netR) else "—",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                    color = if (row.stats1x.trades == 0) SlateMuted else if (row.stats1x.netR >= 0.0) EmeraldBuy else CrimsonSell,
+                                    modifier = Modifier.weight(0.7f)
+                                )
+                                Text(
+                                    text = if (row.stats2x.trades > 0) String.format(Locale.US, "%+.1f", row.stats2x.netR) else "—",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                    color = if (row.stats2x.trades == 0) SlateMuted else if (row.stats2x.netR >= 0.0) EmeraldBuy else CrimsonSell,
+                                    modifier = Modifier.weight(0.7f)
+                                )
+                                Text(
+                                    text = if (row.stats1x.trades >= 2) String.format(Locale.US, "%+.1f", row.stats1x.tStat) else "—",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                    color = if (row.stats1x.tStat >= 1.5) EmeraldBuy else InkSecondary,
+                                    modifier = Modifier.weight(0.6f)
+                                )
+                                Text(
+                                    text = row.status.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = statusColor(row.status),
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(0.85f)
+                                )
+                            }
+                            if (!row.eliminationReason.isNullOrBlank() && row.status == TournamentStatus.ELIMINATED) {
+                                Text(
+                                    text = "↳ ${row.eliminationReason}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CrimsonSell.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -452,87 +411,9 @@ private fun ModeChipButton(
 }
 
 @Composable
-private fun DuelResultRow(d: TournamentDuelRow) {
-    val winnerColor = when (d.winner) {
-        DuelWinner.RIVAL -> EmeraldBuy
-        DuelWinner.LEGACY -> BullionGold
-        DuelWinner.BOTH_FAILED -> CrimsonSell
-        DuelWinner.PENDING -> AmberGate
-    }
-    val winnerText = when (d.winner) {
-        DuelWinner.RIVAL -> "BARU ✓"
-        DuelWinner.LEGACY -> "LAMA ✓"
-        DuelWinner.BOTH_FAILED -> "2-2 GUGUR"
-        DuelWinner.PENDING -> "WARMUP"
-    }
-    val showLegacyValue = d.legacyAvailableOnTf && d.legacyTrades > 0
-    val showRivalValue = d.rivalTrades > 0
-    val elimSummary = when {
-        d.legacyEliminated && d.rivalEliminated ->
-            "${d.legacyName}: ${d.legacyElimReason ?: "gugur"} · ${d.rivalName}: ${d.rivalElimReason ?: "gugur"}"
-        d.legacyEliminated ->
-            "${d.legacyName} gugur · ${d.legacyElimReason ?: "kalah duel ${d.timeframeLabel}"}"
-        d.rivalEliminated ->
-            "${d.rivalName} gugur · ${d.rivalElimReason ?: "kalah duel ${d.timeframeLabel}"}"
-        !d.legacyAvailableOnTf ->
-            "${d.legacyName} belum ada backtest ${d.timeframeLabel} (diadu via shadow live)"
-        else -> null
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "${d.legacyName} vs ${d.rivalName}",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = InkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1.45f)
-            )
-            Text(
-                text = if (showLegacyValue) String.format(Locale.US, "%+.1f", d.legacyNetR2x) else "—",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = when {
-                    !showLegacyValue -> SlateMuted
-                    d.legacyNetR2x >= 0.0 -> EmeraldBuy
-                    else -> CrimsonSell
-                },
-                modifier = Modifier.weight(0.75f)
-            )
-            Text(
-                text = if (showRivalValue) String.format(Locale.US, "%+.1f", d.rivalNetR2x) else "—",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = when {
-                    !showRivalValue -> SlateMuted
-                    d.rivalNetR2x >= 0.0 -> EmeraldBuy
-                    else -> CrimsonSell
-                },
-                modifier = Modifier.weight(0.75f)
-            )
-            Text(
-                text = winnerText,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = winnerColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1.05f)
-            )
-        }
-        if (elimSummary != null) {
-            Text(
-                text = "↳ $elimSummary",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (d.legacyEliminated || d.rivalEliminated) CrimsonSell.copy(alpha = 0.85f) else InkTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
 private fun LiveChallengerRowItem(row: TournamentLiveRow) {
-    val statusColor = statusColor(row.status)
-    val statusBg = statusBg(row.status)
+    val sc = statusColor(row.status)
+    val sb = statusBg(row.status)
     val sig = row.signal
     val dirLabel = when {
         row.status == TournamentStatus.ELIMINATED -> "OFF"
@@ -557,7 +438,7 @@ private fun LiveChallengerRowItem(row: TournamentLiveRow) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${row.rank}. ${row.engineName} vs ${row.rivalLegacyName}",
+                        text = "${row.rank}. ${row.engineName}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (row.status == TournamentStatus.ELIMINATED) SlateMuted else InkPrimary,
                         fontWeight = FontWeight.Bold,
@@ -575,13 +456,13 @@ private fun LiveChallengerRowItem(row: TournamentLiveRow) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = statusBg,
-                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                    color = sb,
+                    border = BorderStroke(1.dp, sc.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = row.status.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = statusColor,
+                        color = sc,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
@@ -612,8 +493,8 @@ private fun LiveChallengerRowItem(row: TournamentLiveRow) {
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                     color = when {
                         row.status == TournamentStatus.ELIMINATED -> CrimsonSell
-                        row.openDirLabel == "BUY" || sig?.isActionable == true && sig.direction.label == "BUY" -> EmeraldBuy
-                        row.openDirLabel == "SELL" || sig?.isActionable == true && sig.direction.label == "SELL" -> CrimsonSell
+                        row.openDirLabel == "BUY" || (sig?.isActionable == true && sig.direction.label == "BUY") -> EmeraldBuy
+                        row.openDirLabel == "SELL" || (sig?.isActionable == true && sig.direction.label == "SELL") -> CrimsonSell
                         else -> InkSecondary
                     }
                 )

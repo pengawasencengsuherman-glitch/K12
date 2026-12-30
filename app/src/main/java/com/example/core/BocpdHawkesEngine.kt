@@ -71,13 +71,6 @@ data class BocpdHeadToHeadReport(
     val datasetLabel: String = "-",
     val bocpd1x: BocpdHawkesBacktestStats = BocpdHawkesBacktestStats(costMultiplier = 1.0),
     val bocpd2x: BocpdHawkesBacktestStats = BocpdHawkesBacktestStats(costMultiplier = 2.0),
-    val zfM15Trades: Int = 0,
-    val zfM15WinRatePct: Double = 0.0,
-    val zfM15NetR: Double = 0.0,
-    val zfM15MaxDdR: Double = 0.0,
-    val zfM15Pf: Double = 0.0,
-    val zfM15Bars: Int = 0,
-    val zfM15Available: Boolean = false,
     val note: String = ""
 )
 
@@ -150,8 +143,9 @@ object BocpdHawkesEngine {
         var lambdaBuy = HAWKES_MU * 0.5
         var lambdaSell = HAWKES_MU * 0.5
 
-        // Track previous valid close
+        // Track previous valid close & timestamp (for weekend-gap guard)
         var prevClose = Double.NaN
+        var prevTimestampMs = 0L
         var lastGkVar = 0.0
         var lastCpProbShort = 0.0
         var lastBarCpProb = 0.0
@@ -187,6 +181,7 @@ object BocpdHawkesEngine {
             lambdaBuy = HAWKES_MU * 0.5
             lambdaSell = HAWKES_MU * 0.5
             prevClose = Double.NaN
+            prevTimestampMs = 0L
             lastGkVar = 0.0
             lastCpProbShort = 0.0
             lastBarCpProb = 0.0
@@ -207,9 +202,11 @@ object BocpdHawkesEngine {
             val logHo = ln(max(h, o) / o)
             val logOl = ln(o / min(l, o))
 
-            val r = if (prevClose.isFinite() && prevClose > 0.0) ln(c / prevClose) else 0.0
-            val hadPrev = prevClose.isFinite() && prevClose > 0.0
+            val isWeekendGap = prevTimestampMs > 0L && (candle.timestampMs - prevTimestampMs) > 6L * 3_600_000L
+            val r = if (prevClose.isFinite() && prevClose > 0.0 && !isWeekendGap) ln(c / prevClose) else 0.0
+            val hadPrev = prevClose.isFinite() && prevClose > 0.0 && !isWeekendGap
             prevClose = c
+            prevTimestampMs = candle.timestampMs
             barCount++
 
             // Baseline volatility strictly from PRIOR bars (zero self-inclusion bias)
@@ -230,7 +227,7 @@ object BocpdHawkesEngine {
                 max(sqrt(gkVar), 1e-4)
             }
 
-            // 1. Update BOCPD with standardized return (only once we have a previous close)
+            // 1. Update BOCPD with standardized return (skip weekend closures so gaps never trigger fake change-points)
             if (hadPrev) {
                 val z = (r / priorRetSigma).coerceIn(-6.0, 6.0)
                 updateBocpd(z)
@@ -549,18 +546,15 @@ object BocpdHawkesEngine {
         commissionPerOzUsd: Double = 0.07
     ): BocpdHawkesSignal {
         if (candles.isEmpty()) return BocpdHawkesSignal()
+        val sorted = sanitizeChallengerCandles(candles)
+        if (sorted.isEmpty()) {
+            return BocpdHawkesSignal(gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
+        }
         val state = CausalState()
-        var lastValid: Candle? = null
-        for (c in candles) {
-            if (!isValidCandle(c)) continue
+        for (c in sorted) {
             state.step(c)
-            lastValid = c
         }
-        return if (lastValid == null) {
-            BocpdHawkesSignal(gateReason = "INVALID_DATA", rationale = "Data candle tidak valid.")
-        } else {
-            state.evaluateSnapshot(lastValid, spreadUsd, slippageUsd, commissionPerOzUsd)
-        }
+        return state.evaluateSnapshot(sorted.last(), spreadUsd, slippageUsd, commissionPerOzUsd)
     }
 
     /**
@@ -593,14 +587,17 @@ object BocpdHawkesEngine {
         commissionPerOzUsd: Double = 0.07,
         costMultiplier: Double = 1.0,
         timeframeLabel: String = "H1",
-        timeStopBars: Int = DEFAULT_TIME_STOP_BARS
+        timeStopBars: Int = DEFAULT_TIME_STOP_BARS,
+        dailySwapUsdPerOz: Double = 0.08,
+        gapThresholdMs: Long = 6L * 3_600_000L
     ): BocpdHawkesBacktestStats {
-        val valid = candles.filter { isValidCandle(it) }
+        val valid = sanitizeChallengerCandles(candles)
         val safeMult = if (costMultiplier.isFinite() && costMultiplier >= 0.0) costMultiplier else 1.0
         val effSpread = (if (spreadUsd.isFinite() && spreadUsd >= 0.0) spreadUsd else 0.25) * safeMult
         val effSlip = (if (slippageUsd.isFinite() && slippageUsd >= 0.0) slippageUsd else 0.20) * safeMult
         val effComm = (if (commissionPerOzUsd.isFinite() && commissionPerOzUsd >= 0.0) commissionPerOzUsd else 0.07) * safeMult
-        val rtCostUsd = effSpread + effSlip + effComm
+        val safeDailySwap = if (dailySwapUsdPerOz.isFinite() && dailySwapUsdPerOz >= 0.0) dailySwapUsdPerOz else 0.08
+        val baseExtraCost = effSlip + effComm
 
         if (valid.size <= MIN_WARMUP_BARS + 2) {
             return BocpdHawkesBacktestStats(
@@ -628,66 +625,101 @@ object BocpdHawkesEngine {
         var posTp = 0.0
         var posRisk = 0.0
         var posOpenIdx = 0
+        var lastSwapTsMs = 0L
+        var posSwapDays = 0
 
         for (i in valid.indices) {
             val bar = valid[i]
+            val barSpread = if (MarketSessionClock.isNyRolloverBlackout(bar.timestampMs)) effSpread * 2.5 else effSpread
+            val halfSpread = barSpread * 0.5
 
             if (inPos) {
                 val isBuy = posDir == ApexDirection.BUY
-                val hitSl = if (isBuy) bar.low <= posSl else bar.high >= posSl
-                val hitTp = if (isBuy) bar.high >= posTp else bar.low <= posTp
-                val held = i - posOpenIdx
-
-                var closedR: Double? = null
-                when {
-                    // Conservative SL-first tie-break
-                    hitSl -> {
-                        val exitFill = if (isBuy) min(bar.open, posSl) else max(bar.open, posSl)
-                        val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
-                        closedR = (rawPnl - rtCostUsd) / posRisk
-                        losses++
+                val prevBar = valid[i - 1]
+                val gapDetected = gapThresholdMs > 0L && (bar.timestampMs - prevBar.timestampMs) > gapThresholdMs
+                if (gapDetected) {
+                    val exitFill = if (isBuy) prevBar.close - halfSpread else prevBar.close + halfSpread
+                    val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                    val closedR = (rawPnl - (baseExtraCost + posSwapDays * safeDailySwap)) / posRisk
+                    if (closedR.isFinite()) {
+                        equityR += closedR
+                        if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
+                        if (equityR > peakR) peakR = equityR
+                        val dd = peakR - equityR
+                        if (dd > maxDdR) maxDdR = dd
                     }
-                    hitTp -> {
-                        val exitFill = if (isBuy) max(bar.open, posTp) else min(bar.open, posTp)
-                        val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
-                        closedR = (rawPnl - rtCostUsd) / posRisk
-                        wins++
-                    }
-                    held >= timeStopBars -> {
-                        val rawPnl = if (isBuy) bar.close - posEntry else posEntry - bar.close
-                        closedR = (rawPnl - rtCostUsd) / posRisk
-                        timeStops++
-                    }
-                }
-
-                if (closedR != null && closedR.isFinite()) {
-                    equityR += closedR
-                    if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
-                    if (equityR > peakR) peakR = equityR
-                    val dd = peakR - equityR
-                    if (dd > maxDdR) maxDdR = dd
+                    timeStops++
                     inPos = false
+                } else {
+                    if (bar.timestampMs > lastSwapTsMs) {
+                        posSwapDays += MarketSessionClock.computeSwapDaysWithTripleWednesday(lastSwapTsMs, bar.timestampMs)
+                        lastSwapTsMs = bar.timestampMs
+                    }
+                    val effOpen = if (isBuy) bar.open - halfSpread else bar.open + halfSpread
+                    val effHigh = if (isBuy) bar.high - halfSpread else bar.high + halfSpread
+                    val effLow = if (isBuy) bar.low - halfSpread else bar.low + halfSpread
+                    val effClose = if (isBuy) bar.close - halfSpread else bar.close + halfSpread
+                    val hitSl = if (isBuy) effLow <= posSl else effHigh >= posSl
+                    val hitTp = if (isBuy) effHigh >= posTp else effLow <= posTp
+                    val held = i - posOpenIdx
+                    val totalCost = baseExtraCost + posSwapDays * safeDailySwap
+
+                    var closedR: Double? = null
+                    when {
+                        // Conservative SL-first tie-break
+                        hitSl -> {
+                            val exitFill = if (isBuy) min(effOpen, posSl) else max(effOpen, posSl)
+                            val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                            closedR = (rawPnl - totalCost) / posRisk
+                            losses++
+                        }
+                        hitTp -> {
+                            val exitFill = if (isBuy) max(effOpen, posTp) else min(effOpen, posTp)
+                            val rawPnl = if (isBuy) exitFill - posEntry else posEntry - exitFill
+                            closedR = (rawPnl - totalCost) / posRisk
+                            wins++
+                        }
+                        held >= timeStopBars -> {
+                            val rawPnl = if (isBuy) effClose - posEntry else posEntry - effClose
+                            closedR = (rawPnl - totalCost) / posRisk
+                            timeStops++
+                        }
+                    }
+
+                    if (closedR != null && closedR.isFinite()) {
+                        equityR += closedR
+                        if (closedR > 0.0) grossWinR += closedR else grossLossR += abs(closedR)
+                        if (equityR > peakR) peakR = equityR
+                        val dd = peakR - equityR
+                        if (dd > maxDdR) maxDdR = dd
+                        inPos = false
+                    }
                 }
             }
 
             state.step(bar)
 
             if (!inPos && i >= MIN_WARMUP_BARS && i < valid.lastIndex) {
-                val sig = state.evaluateSnapshot(bar, effSpread, effSlip, effComm)
+                val sig = state.evaluateSnapshot(bar, barSpread, effSlip, effComm)
                 if (sig.gateReason == "ISOLATED_SPIKE") spikesFiltered++
                 if (sig.isActionable && sig.riskUsd >= MIN_RISK_USD) {
-                    val nextOpen = valid[i + 1].open
+                    val nextBar = valid[i + 1]
+                    val nextSpread = if (MarketSessionClock.isNyRolloverBlackout(nextBar.timestampMs)) effSpread * 2.5 else effSpread
+                    val entryHalf = nextSpread * 0.5
                     val isBuy = sig.direction == ApexDirection.BUY
-                    val newSl = if (isBuy) nextOpen - sig.riskUsd else nextOpen + sig.riskUsd
-                    val newTp = if (isBuy) nextOpen + sig.riskUsd * TP1_RR else nextOpen - sig.riskUsd * TP1_RR
-                    if (nextOpen > 0.0 && newSl > 0.0 && newTp > 0.0) {
+                    val nextFill = if (isBuy) nextBar.open + entryHalf else nextBar.open - entryHalf
+                    val newSl = if (isBuy) nextFill - sig.riskUsd else nextFill + sig.riskUsd
+                    val newTp = if (isBuy) nextFill + sig.riskUsd * TP1_RR else nextFill - sig.riskUsd * TP1_RR
+                    if (nextFill > 0.0 && newSl > 0.0 && newTp > 0.0) {
                         inPos = true
                         posDir = sig.direction
-                        posEntry = nextOpen
+                        posEntry = nextFill
                         posSl = newSl
                         posTp = newTp
                         posRisk = sig.riskUsd
                         posOpenIdx = i + 1
+                        lastSwapTsMs = nextBar.timestampMs
+                        posSwapDays = 0
                     }
                 }
             }

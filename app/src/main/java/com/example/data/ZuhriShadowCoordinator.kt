@@ -4,43 +4,30 @@ import com.example.core.AcademicEngineSignal
 import com.example.core.AcademicQuantEngines
 import com.example.core.AdaptiveWeightTracker
 import com.example.core.ApexDirection
-import com.example.core.ApexQuantSignal
 import com.example.core.BasisCalibrator
 import com.example.core.BocpdHawkesEngine
 import com.example.core.BocpdHawkesSignal
 import com.example.core.Candle
 import com.example.core.ChallengerSignal
-import com.example.core.ChronoFixSignal
-import com.example.core.CusumSprtEngine
-import com.example.core.DfaOuEngine
-import com.example.core.EmaAdxRsiSignal
 import com.example.core.EngineConfig
 import com.example.core.EnginePerfStat
-import com.example.core.EntropyKalmanSignal
 import com.example.core.FeedSource
 import com.example.core.H1CoreEngine
 import com.example.core.H1CoreVerdict
 import com.example.core.LiveEngineRecapCalculator
 import com.example.core.LiveQuote
-import com.example.core.MacroEngineSignal
 import com.example.core.MarketSession
 import com.example.core.MarketSessionClock
 import com.example.core.OrthogonalEngineSignal
 import com.example.core.OrthogonalQuantEngines
-import com.example.core.PulseVolSignal
 import com.example.core.QuantTournamentEngine
-import com.example.core.RelValSpreadSignal
 import com.example.core.ShadowPositionEvaluator
 import com.example.core.ShadowPositionRecord
 import com.example.core.ShadowStepResult
 import com.example.core.SignalDirection
-import com.example.core.SpectraQuantSignal
-import com.example.core.StratStructSignal
 import com.example.core.TournamentEngineRecord
 import com.example.core.TournamentLiveState
 import com.example.core.TradingSignal
-import com.example.core.VortexMicroSignal
-import com.example.core.VpinKyleEngine
 import java.util.Locale
 import kotlin.math.abs
 
@@ -493,18 +480,7 @@ internal object ZuhriShadowCoordinator {
         extraCostPerOz: Double,
         nowMs: Long,
         session: MarketSession,
-        atrM15: Double,
-        activeSig: TradingSignal?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        macroSignal: MacroEngineSignal,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal
+        tournamentSignals: List<ChallengerSignal>
     ): SoloShadowUpdateResult {
         var runtimeDirty = false
         var soloStatsDirty = false
@@ -548,66 +524,27 @@ internal object ZuhriShadowCoordinator {
         val marketOpenForSolo = session != MarketSession.WEEKEND_STANDBY &&
             session != MarketSession.ROLLOVER_BLACKOUT
         if (marketOpenForSolo) {
-            fun tryOpenSolo(engineId: String, dir: SignalDirection?, rawEntry: Double, sl: Double, tp1: Double) {
-                if (dir == null || activeSoloShadows.containsKey(engineId)) return
-                if (!LiveEngineRecapCalculator.isValidBracket(dir, rawEntry, sl, tp1)) return
+            for (sig in tournamentSignals) {
+                if (!sig.isActionable || activeSoloShadows.containsKey(sig.engineId)) continue
+                val dir = when (sig.direction) {
+                    ApexDirection.BUY -> SignalDirection.BUY
+                    ApexDirection.SELL -> SignalDirection.SELL
+                    ApexDirection.NEUTRAL -> null
+                } ?: continue
+                if (!LiveEngineRecapCalculator.isValidBracket(dir, sig.entryPrice, sig.stopLoss, sig.tp1Price)) continue
                 val realisticEntry = if (dir == SignalDirection.BUY) effectiveQuote.ask else effectiveQuote.bid
-                if (!LiveEngineRecapCalculator.isValidBracket(dir, realisticEntry, sl, tp1)) return
-                activeSoloShadows[engineId] = ShadowPositionRecord(
-                    key = engineId,
+                if (!LiveEngineRecapCalculator.isValidBracket(dir, realisticEntry, sig.stopLoss, sig.tp1Price)) continue
+                activeSoloShadows[sig.engineId] = ShadowPositionRecord(
+                    key = sig.engineId,
                     dir = dir,
                     entry = realisticEntry,
-                    sl = sl,
-                    tp1 = tp1,
-                    engines = setOf(engineId),
+                    sl = sig.stopLoss,
+                    tp1 = sig.tp1Price,
+                    engines = setOf(sig.engineId),
                     movedToBe = false,
                     openedAtMs = nowMs
                 )
                 runtimeDirty = true
-            }
-            fun toSigDir(d: ApexDirection): SignalDirection? = when (d) {
-                ApexDirection.BUY -> SignalDirection.BUY
-                ApexDirection.SELL -> SignalDirection.SELL
-                ApexDirection.NEUTRAL -> null
-            }
-            if (activeSig != null) {
-                tryOpenSolo("ZF", activeSig.direction, activeSig.entryPrice, activeSig.stopLoss, activeSig.tp1Price)
-            }
-            if (apexSignal?.isActionable == true) {
-                tryOpenSolo("APEX", toSigDir(apexSignal.direction), apexSignal.entryPrice, apexSignal.stopLoss, apexSignal.tp1Price)
-            }
-            if (stratSignal?.isActionable == true) {
-                tryOpenSolo("STRAT", toSigDir(stratSignal.direction), stratSignal.entryPrice, stratSignal.stopLoss, stratSignal.tp1Price)
-            }
-            if (pulseSignal?.isActionable == true) {
-                tryOpenSolo("PULSE", toSigDir(pulseSignal.direction), pulseSignal.entryPrice, pulseSignal.stopLoss, pulseSignal.tp1Price)
-            }
-            if (macroSignal.isActionable && atrM15 >= 0.5) {
-                val mDir = toSigDir(macroSignal.direction)
-                if (mDir != null) {
-                    val mEntry = if (mDir == SignalDirection.BUY) effectiveQuote.ask else effectiveQuote.bid
-                    val mSl = if (mDir == SignalDirection.BUY) mEntry - atrM15 * 1.5 else mEntry + atrM15 * 1.5
-                    val mTp1 = if (mDir == SignalDirection.BUY) mEntry + atrM15 * 2.5 else mEntry - atrM15 * 2.5
-                    tryOpenSolo("MACRO", mDir, mEntry, mSl, mTp1)
-                }
-            }
-            if (spectraSignal?.isActionable == true) {
-                tryOpenSolo("SPECTRA", toSigDir(spectraSignal.direction), spectraSignal.entryPrice, spectraSignal.stopLoss, spectraSignal.tp1Price)
-            }
-            if (vortexSignal?.isActionable == true) {
-                tryOpenSolo("VORTEX", toSigDir(vortexSignal.direction), vortexSignal.entryPrice, vortexSignal.stopLoss, vortexSignal.tp1Price)
-            }
-            if (chronoSignal?.isActionable == true) {
-                tryOpenSolo("CHRONO", toSigDir(chronoSignal.direction), chronoSignal.entryPrice, chronoSignal.stopLoss, chronoSignal.tp1Price)
-            }
-            if (relValSignal.isActionable) {
-                tryOpenSolo("RELVAL", toSigDir(relValSignal.direction), relValSignal.entryPrice, relValSignal.stopLoss, relValSignal.tp1Price)
-            }
-            if (entropySignal.isActionable) {
-                tryOpenSolo("ENTROPY", toSigDir(entropySignal.direction), entropySignal.entryPrice, entropySignal.stopLoss, entropySignal.tp1Price)
-            }
-            if (emaAdxSignal.isActionable) {
-                tryOpenSolo("EMAX", toSigDir(emaAdxSignal.direction), emaAdxSignal.entryPrice, emaAdxSignal.stopLoss, emaAdxSignal.tp1Price)
             }
         }
         return SoloShadowUpdateResult(stats, runtimeDirty, soloStatsDirty)

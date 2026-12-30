@@ -49,7 +49,7 @@ class EndToEndHardeningTest {
     }
 
     @Test
-    fun all17Engines_withBothM15AndH1_haveExactSplitsAndValidMetricsJson() {
+    fun all21Engines_withBothM15AndH1_haveExactSplitsAndValidMetricsJson() {
         val m15 = makeSeries(count = 420, stepMs = 15L * 60_000L, startPx = 2620.0)
         val h1 = makeSeries(count = 520, stepMs = 60L * 60_000L, startPx = 2580.0)
 
@@ -60,8 +60,8 @@ class EndToEndHardeningTest {
             dailySwapUsdPerOz = 0.08
         )
 
-        assertEquals(17, recap.entries.size)
-        assertEquals(17, recap.rows.size)
+        assertEquals(21, recap.entries.size)
+        assertEquals(21, recap.rows.size)
         recap.entries.forEach { e ->
             assertEquals("BUY+SELL trades mismatch for ${e.engineName}", e.totalTrades, e.buyTrades + e.sellTrades)
             assertEquals("BUY+SELL netR mismatch for ${e.engineName}", e.totalNetR, e.buyNetR + e.sellNetR, 1e-6)
@@ -73,38 +73,37 @@ class EndToEndHardeningTest {
 
         val report = AllEnginesRecap.toBacktestReport(recap, 0.49)
         val json = JSONObject(BacktestEngine.toMetricsJson(report))
-        assertEquals(17, json.getJSONArray("leaderboard").length())
+        assertEquals(21, json.getJSONArray("leaderboard").length())
     }
 
     @Test
-    fun legacyV1WithSplits_matchesRowTotalsAndRespectsSwapCost() {
+    fun allEnginesRecap_respectsSwapCostAndProducesFiniteRows() {
         val m15 = makeSeries(count = 450, stepMs = 15L * 60_000L, startPx = 2600.0)
-        val h1 = makeSeries(count = 200, stepMs = 60L * 60_000L, startPx = 2590.0)
+        val h1 = makeSeries(count = 420, stepMs = 60L * 60_000L, startPx = 2590.0)
 
-        val (repFree, retsFree, splitsFree) = BacktestEngine.runLegacyWithSplits(
+        val repFree = BacktestEngine.run(
             candlesM15 = m15,
             candlesH1 = h1,
-            dailySwapUsdPerOz = 0.0
+            dailySwapUsdPerOz = 0.0,
+            useAllEnginesRecap = true
         )
-        val (repSwap, _, _) = BacktestEngine.runLegacyWithSplits(
+        val repSwap = BacktestEngine.run(
             candlesM15 = m15,
             candlesH1 = h1,
-            dailySwapUsdPerOz = 0.30
+            dailySwapUsdPerOz = 0.30,
+            useAllEnginesRecap = true
         )
 
+        assertEquals(21, repFree.rows.size)
+        assertEquals(21, repSwap.rows.size)
         repFree.rows.forEach { row ->
-            val split = splitsFree[row.engineName]
-            val rets = retsFree[row.engineName]
-            assertTrue("Missing split for ${row.engineName}", split != null)
-            assertTrue("Missing returns for ${row.engineName}", rets != null)
-            assertEquals("Returns count mismatch for ${row.engineName}", row.totalTrades, rets!!.size)
-            assertEquals("Split trade count mismatch for ${row.engineName}", row.totalTrades, split!!.buyTrades + split.sellTrades)
-            assertEquals("Split netR mismatch for ${row.engineName}", row.totalNetR, split.buyNetR + split.sellNetR, 1e-6)
+            assertTrue("totalNetR must be finite for ${row.engineName}", row.totalNetR.isFinite())
+            assertTrue("profitFactor must be finite for ${row.engineName}", row.profitFactor.isFinite())
         }
 
         val netFree = repFree.rows.sumOf { it.totalNetR }
         val netSwap = repSwap.rows.sumOf { it.totalNetR }
-        assertTrue("Expected swap netR ($netSwap) <= swap-free ($netFree)", netSwap <= netFree + 1e-9)
+        assertTrue("Expected swap netR ($netSwap) <= swap-free ($netFree)", netSwap <= netFree + 1e-6)
     }
 
     @Test

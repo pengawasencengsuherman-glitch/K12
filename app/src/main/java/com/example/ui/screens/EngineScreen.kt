@@ -45,30 +45,20 @@ import com.example.core.TournamentReport
 import com.example.core.TournamentTimeframe
 import com.example.core.ZfCoreEngine
 import com.example.ui.components.H1CoreVerdictCard
-import com.example.ui.components.M15V1ShadowBanner
 import com.example.ui.components.MetricCell
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.regimeColor
 import com.example.ui.screens.engine.AdaptiveStressCard
-import com.example.ui.screens.engine.ApexShadowCard
 import com.example.ui.screens.engine.BocpdHawkesCard
-import com.example.ui.screens.engine.ChronoShadowCard
-import com.example.ui.screens.engine.EmaxShadowCard
-import com.example.ui.screens.engine.EntropyShadowCard
 import com.example.ui.screens.engine.ExecutionGateCard
 import com.example.ui.screens.engine.FeedVaultCard
 import com.example.ui.screens.engine.HakimShadowPanel
-import com.example.ui.screens.engine.MacroShadowCard
 import com.example.ui.screens.engine.MomentumExhaustionCard
-import com.example.ui.screens.engine.PulseShadowCard
+import com.example.ui.screens.engine.OrthogonalChallengersListCard
 import com.example.ui.screens.engine.QuantTournamentCard
 import com.example.ui.screens.engine.RegimeMatrixCard
-import com.example.ui.screens.engine.RelValShadowCard
 import com.example.ui.screens.engine.ResearchV2V3LiveCard
-import com.example.ui.screens.engine.SpectraShadowCard
-import com.example.ui.screens.engine.StratShadowCard
-import com.example.ui.screens.engine.VortexShadowCard
 import com.example.ui.screens.engine.XauCommitteeCard
 import com.example.ui.theme.BullionGold
 import com.example.ui.theme.CrimsonSell
@@ -84,7 +74,7 @@ import java.util.Locale
 private enum class EngineSubTab(val label: String, val tag: String) {
     CORE4("Core-4", "engine_subtab_core4"),
     RESEARCH("Riset V2/V3", "engine_subtab_research"),
-    SHADOW("Shadow V1", "engine_subtab_shadow")
+    ORTHOGONAL("11 Ortogonal", "engine_subtab_shadow")
 }
 
 @Composable
@@ -263,51 +253,13 @@ fun EngineScreen(
                     }
                 }
 
-                EngineSubTab.SHADOW -> {
-                    item { M15V1ShadowBanner(muteM15V1Alerts = muteM15V1Alerts) }
+                EngineSubTab.ORTHOGONAL -> {
                     item { HakimShadowPanel(snapshot) }
-                    if (isTwoColumn) {
-                        item {
-                            EngineTwoColRow(
-                                left = { ApexShadowCard(snapshot) },
-                                right = { StratShadowCard(snapshot) }
-                            )
-                        }
-                        item {
-                            EngineTwoColRow(
-                                left = { PulseShadowCard(snapshot) },
-                                right = { MacroShadowCard(snapshot) }
-                            )
-                        }
-                        item {
-                            EngineTwoColRow(
-                                left = { SpectraShadowCard(snapshot) },
-                                right = { VortexShadowCard(snapshot) }
-                            )
-                        }
-                        item {
-                            EngineTwoColRow(
-                                left = { ChronoShadowCard(snapshot) },
-                                right = { RelValShadowCard(snapshot) }
-                            )
-                        }
-                        item {
-                            EngineTwoColRow(
-                                left = { EntropyShadowCard(snapshot) },
-                                right = { EmaxShadowCard(snapshot) }
-                            )
-                        }
-                    } else {
-                        item { ApexShadowCard(snapshot) }
-                        item { StratShadowCard(snapshot) }
-                        item { PulseShadowCard(snapshot) }
-                        item { MacroShadowCard(snapshot) }
-                        item { SpectraShadowCard(snapshot) }
-                        item { VortexShadowCard(snapshot) }
-                        item { ChronoShadowCard(snapshot) }
-                        item { RelValShadowCard(snapshot) }
-                        item { EntropyShadowCard(snapshot) }
-                        item { EmaxShadowCard(snapshot) }
+                    item {
+                        OrthogonalChallengersListCard(
+                            snapshot = snapshot,
+                            brokerPriceOffsetUsd = brokerPriceOffsetUsd
+                        )
                     }
                 }
             }

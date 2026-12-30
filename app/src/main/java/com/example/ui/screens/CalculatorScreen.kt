@@ -57,7 +57,7 @@ fun CalculatorScreen(
     monteCarloResult: MonteCarloResult?,
     isRunningMc: Boolean,
     backtestReport: BacktestReport?,
-    selectedBacktestPreset: BacktestPreset = BacktestPreset.NO_NY_WHIPSAW,
+    selectedBacktestPreset: BacktestPreset = BacktestPreset.ALL_ENGINES_RECAP,
     useAtrTrailForBacktest: Boolean = true,
     isRunningBacktest: Boolean,
     hypothesisHistory: List<BacktestHypothesisRecord> = emptyList(),

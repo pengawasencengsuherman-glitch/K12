@@ -1,23 +1,14 @@
 package com.example.data
 
 import com.example.core.ApexDirection
-import com.example.core.ApexQuantSignal
 import com.example.core.BacktestEngine
 import com.example.core.Candle
-import com.example.core.ChronoFixSignal
-import com.example.core.EmaAdxRsiSignal
-import com.example.core.EntropyKalmanSignal
+import com.example.core.ChallengerSignal
 import com.example.core.FeedSource
 import com.example.core.LiveQuote
-import com.example.core.MacroEngineSignal
 import com.example.core.MarketGuards
-import com.example.core.PulseVolSignal
-import com.example.core.RelValSpreadSignal
 import com.example.core.SignalDirection
-import com.example.core.SpectraQuantSignal
-import com.example.core.StratStructSignal
 import com.example.core.TradingSignal
-import com.example.core.VortexMicroSignal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,7 +17,7 @@ import java.io.File
 /**
  * Pure, stateless helpers extracted from [ZuhriRepository]:
  * - Warmup OHLCV disk cache JSON & feed-source sidecar I/O
- * - Consensus trade-geometry reference resolution across the 11 engines
+ * - Consensus trade-geometry reference resolution across the 11 new orthogonal engines
  * - V2 H1 delivery-expiry check
  * - Verified backtested confluence voter check
  */
@@ -109,50 +100,28 @@ internal object ZuhriRepositoryHelpers {
         refDir: SignalDirection?,
         activeSig: TradingSignal?,
         anchorQuote: LiveQuote?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal
+        tournamentSignals: List<ChallengerSignal>
     ): Triple<Double?, Double?, Double?> {
         if (activeSig != null) {
             return Triple(activeSig.entryPrice, activeSig.stopLoss, activeSig.tp1Price)
         }
-        val candidates = ArrayList<Triple<Double, Double, Double>>(9)
+        val actionable = tournamentSignals.filter { it.isActionable }
         if (refDir != null) {
             val wantDir = if (refDir == SignalDirection.BUY) ApexDirection.BUY else ApexDirection.SELL
-            if (apexSignal?.isActionable == true && apexSignal.direction == wantDir) candidates.add(Triple(apexSignal.entryPrice, apexSignal.stopLoss, apexSignal.tp1Price))
-            if (stratSignal?.isActionable == true && stratSignal.direction == wantDir) candidates.add(Triple(stratSignal.entryPrice, stratSignal.stopLoss, stratSignal.tp1Price))
-            if (pulseSignal?.isActionable == true && pulseSignal.direction == wantDir) candidates.add(Triple(pulseSignal.entryPrice, pulseSignal.stopLoss, pulseSignal.tp1Price))
-            if (spectraSignal?.isActionable == true && spectraSignal.direction == wantDir) candidates.add(Triple(spectraSignal.entryPrice, spectraSignal.stopLoss, spectraSignal.tp1Price))
-            if (vortexSignal?.isActionable == true && vortexSignal.direction == wantDir) candidates.add(Triple(vortexSignal.entryPrice, vortexSignal.stopLoss, vortexSignal.tp1Price))
-            if (chronoSignal?.isActionable == true && chronoSignal.direction == wantDir) candidates.add(Triple(chronoSignal.entryPrice, chronoSignal.stopLoss, chronoSignal.tp1Price))
-            if (relValSignal.isActionable && relValSignal.direction == wantDir) candidates.add(Triple(relValSignal.entryPrice, relValSignal.stopLoss, relValSignal.tp1Price))
-            if (entropySignal.isActionable && entropySignal.direction == wantDir) candidates.add(Triple(entropySignal.entryPrice, entropySignal.stopLoss, entropySignal.tp1Price))
-            if (emaAdxSignal.isActionable && emaAdxSignal.direction == wantDir) candidates.add(Triple(emaAdxSignal.entryPrice, emaAdxSignal.stopLoss, emaAdxSignal.tp1Price))
+            val candidates = actionable
+                .filter { it.direction == wantDir }
+                .map { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
+            if (candidates.isNotEmpty()) {
+                val isBuy = refDir == SignalDirection.BUY
+                val anchor = anchorQuote?.let {
+                    val side = if (isBuy) it.ask else it.bid
+                    if (side.isFinite() && side > 0.0) side else it.mid.takeIf { m -> m.isFinite() && m > 0.0 }
+                } ?: candidates.first().first
+                val med = MarketGuards.buildMedianTradeGeometry(isBuy, anchor, candidates)
+                if (med != null) return Triple(med.entryPrice, med.stopLoss, med.tp1Price)
+            }
         }
-        if (refDir != null && candidates.isNotEmpty()) {
-            val isBuy = refDir == SignalDirection.BUY
-            val anchor = anchorQuote?.let {
-                val side = if (isBuy) it.ask else it.bid
-                if (side.isFinite() && side > 0.0) side else it.mid.takeIf { m -> m.isFinite() && m > 0.0 }
-            } ?: candidates.first().first
-            val med = MarketGuards.buildMedianTradeGeometry(isBuy, anchor, candidates)
-            if (med != null) return Triple(med.entryPrice, med.stopLoss, med.tp1Price)
-        }
-        val fallback = apexSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: stratSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: pulseSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: spectraSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: vortexSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: chronoSignal?.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: relValSignal.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: entropySignal.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
-            ?: emaAdxSignal.takeIf { it.isActionable }?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
+        val fallback = actionable.firstOrNull()?.let { Triple(it.entryPrice, it.stopLoss, it.tp1Price) }
         return Triple(fallback?.first, fallback?.second, fallback?.third)
     }
 
@@ -176,32 +145,12 @@ internal object ZuhriRepositoryHelpers {
 
     fun hasBacktestedConfluenceVoter(
         targetDir: SignalDirection?,
-        activeSig: TradingSignal?,
-        apexSignal: ApexQuantSignal?,
-        stratSignal: StratStructSignal?,
-        pulseSignal: PulseVolSignal?,
-        macroSignal: MacroEngineSignal,
-        spectraSignal: SpectraQuantSignal?,
-        vortexSignal: VortexMicroSignal?,
-        chronoSignal: ChronoFixSignal?,
-        relValSignal: RelValSpreadSignal,
-        entropySignal: EntropyKalmanSignal,
-        emaAdxSignal: EmaAdxRsiSignal
+        tournamentSignals: List<ChallengerSignal>
     ): Boolean {
         if (targetDir == null) return false
-        val names = buildList {
-            if (activeSig != null && activeSig.direction == targetDir) add("ZF-Core")
-            if (apexSignal?.isActionable == true && apexSignal.direction.name == targetDir.name) add("APEX-Q V1")
-            if (stratSignal?.isActionable == true && stratSignal.direction.name == targetDir.name) add("STRAT-X V1")
-            if (pulseSignal?.isActionable == true && pulseSignal.direction.name == targetDir.name) add("PULSE-V V1")
-            if (macroSignal.isActionable && macroSignal.direction.name == targetDir.name) add("MACRO-X")
-            if (spectraSignal?.isActionable == true && spectraSignal.direction.name == targetDir.name) add("SPECTRA-Z V1")
-            if (vortexSignal?.isActionable == true && vortexSignal.direction.name == targetDir.name) add("VORTEX-M V1")
-            if (chronoSignal?.isActionable == true && chronoSignal.direction.name == targetDir.name) add("CHRONO-F V1")
-            if (relValSignal.isActionable && relValSignal.direction.name == targetDir.name) add("RELVAL-G")
-            if (entropySignal.isActionable && entropySignal.direction.name == targetDir.name) add("ENTROPY-K V1")
-            if (emaAdxSignal.isActionable && emaAdxSignal.direction.name == targetDir.name) add("EMAX-17 V1")
-        }
+        val names = tournamentSignals
+            .filter { it.isActionable && it.direction.name == targetDir.name }
+            .map { it.engineName }
         return BacktestEngine.hasVerifiedEntryEngine(names)
     }
 }

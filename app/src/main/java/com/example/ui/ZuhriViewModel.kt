@@ -9,7 +9,6 @@ import com.example.core.BacktestEngine
 import com.example.core.BacktestHypothesisRecord
 import com.example.core.BacktestPreset
 import com.example.core.BacktestReport
-import com.example.core.BacktestRow
 import com.example.core.BasisCalibrator
 import com.example.core.BocpdHawkesEngine
 import com.example.core.BocpdHeadToHeadReport
@@ -22,8 +21,6 @@ import com.example.core.HypothesisRegistryCodec
 import com.example.core.ImportedOhlcDataset
 import com.example.core.LotCalculationResult
 import com.example.core.MonteCarloResult
-import com.example.core.OrthogonalQuantBacktest
-import com.example.core.OrthogonalQuantEngines
 import com.example.core.QuantTournamentEngine
 import com.example.core.ResonanceMismatchResult
 import com.example.core.RuntimeStabilityGuard
@@ -106,7 +103,7 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
     private val _backtestReport = MutableStateFlow<BacktestReport?>(null)
     val backtestReport: StateFlow<BacktestReport?> = _backtestReport.asStateFlow()
 
-    private val _backtestPreset = MutableStateFlow(BacktestPreset.NO_NY_WHIPSAW)
+    private val _backtestPreset = MutableStateFlow(BacktestPreset.ALL_ENGINES_RECAP)
     val backtestPreset: StateFlow<BacktestPreset> = _backtestPreset.asStateFlow()
 
     private val _backtestUseAtrTrail = MutableStateFlow(false)
@@ -442,13 +439,7 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
                     app.repository.warmupH1Cache.size > snap.candlesH1.size -> app.repository.warmupH1Cache
                     else -> snap.candlesH1
                 }
-                val rawM15 = when {
-                    imported != null && imported.candlesM15.isNotEmpty() -> imported.candlesM15
-                    app.repository.warmupM15Cache.size > snap.candlesM15.size -> app.repository.warmupM15Cache
-                    else -> snap.candlesM15
-                }
                 val calH1 = BasisCalibrator.alignToSpot(rawH1, snap.quote).candles
-                val calM15Res = BasisCalibrator.alignToSpot(rawM15, snap.quote)
                 val b1 = BocpdHawkesEngine.runBacktest(
                     candles = calH1,
                     spreadUsd = effectiveSpread,
@@ -465,40 +456,19 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
                     costMultiplier = 2.0,
                     timeframeLabel = "H1"
                 )
-                val zfRow = if (calM15Res.candles.size >= 150) {
-                    runCatching {
-                        BacktestEngine.run(
-                            candlesM15 = calM15Res.candles,
-                            candlesH1 = calH1,
-                            spreadUsd = effectiveSpread,
-                            slippageUsd = cfg.slippageBufferUsd,
-                            commissionPerOzUsd = commPerOz,
-                            basisOffsetUsd = calM15Res.offsetUsd,
-                            profileLabel = "H2H Baseline",
-                            costMultiplier = 1.0
-                        ).rows.firstOrNull { it.engineName.contains("ZF", ignoreCase = true) }
-                    }.getOrNull()
-                } else null
                 val note = when {
                     calH1.size <= BocpdHawkesEngine.MIN_WARMUP_BARS + 2 ->
                         "Data H1 belum cukup (${calH1.size} bar, butuh >${BocpdHawkesEngine.MIN_WARMUP_BARS + 2}). Tunggu warmup atau impor CSV."
                     b1.trades < 15 ->
-                        "Sampel kecil (${b1.trades} trade, ${b1.spikesFiltered} spike tunggal difilter Hawkes). Belum layak menyimpulkan edge live; lanjutkan shadow tracking."
+                        "Sampel kecil (${b1.trades} trade, ${b1.spikesFiltered} spike tunggal difilter Hawkes). Lanjutkan shadow tracking live."
                     else ->
                         "Walk-forward kausal · ${b1.spikesFiltered} spike tunggal difilter Hawkes. Syarat naik kelas: profit positif di 2× biaya & konsisten di shadow live."
                 }
                 BocpdHeadToHeadReport(
                     computedAtMs = System.currentTimeMillis(),
-                    datasetLabel = "H1 ${calH1.size} bar · M15 ${calM15Res.candles.size} bar",
+                    datasetLabel = "H1 ${calH1.size} bar (Biaya 1× vs 2×)",
                     bocpd1x = b1,
                     bocpd2x = b2,
-                    zfM15Trades = zfRow?.totalTrades ?: 0,
-                    zfM15WinRatePct = zfRow?.winRatePct ?: 0.0,
-                    zfM15NetR = zfRow?.totalNetR ?: 0.0,
-                    zfM15MaxDdR = zfRow?.maxDrawdownR ?: 0.0,
-                    zfM15Pf = zfRow?.profitFactor ?: 0.0,
-                    zfM15Bars = calM15Res.candles.size,
-                    zfM15Available = zfRow != null,
                     note = note
                 )
             }
@@ -550,76 +520,13 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
                 val calM15 = calM15Res.candles
                 val arenaCandles = if (tf == TournamentTimeframe.H1) calH1 else calM15
 
-                val baseReport = QuantTournamentEngine.runWalkForwardTournament(
+                QuantTournamentEngine.runWalkForwardTournament(
                     candles = arenaCandles,
                     spreadUsd = effectiveSpread,
                     slippageUsd = cfg.slippageBufferUsd,
                     commissionPerOzUsd = commPerOz,
                     timeframe = tf,
-                    datasetLabel = "Sama-TF ${tf.label} (${arenaCandles.size} bar)"
-                )
-
-                val (legacy1x, legacy2x) = when (tf) {
-                    TournamentTimeframe.H1 -> {
-                        if (calH1.size > OrthogonalQuantEngines.MIN_WARMUP_BARS + 2) {
-                            val r1 = runCatching {
-                                OrthogonalQuantBacktest.run(
-                                    candles = calH1,
-                                    spreadUsd = effectiveSpread,
-                                    slippageUsd = cfg.slippageBufferUsd,
-                                    commissionPerOzUsd = commPerOz,
-                                    profileLabel = "H1 Legacy 1×"
-                                ).rows
-                            }.getOrDefault(emptyList())
-                            val r2 = runCatching {
-                                OrthogonalQuantBacktest.run(
-                                    candles = calH1,
-                                    spreadUsd = effectiveSpread * 2.0,
-                                    slippageUsd = cfg.slippageBufferUsd * 2.0,
-                                    commissionPerOzUsd = commPerOz * 2.0,
-                                    profileLabel = "H1 Legacy 2×"
-                                ).rows
-                            }.getOrDefault(emptyList())
-                            r1 to r2
-                        } else emptyList<BacktestRow>() to emptyList()
-                    }
-                    TournamentTimeframe.M15 -> {
-                        if (calM15.size >= 150) {
-                            val r1 = runCatching {
-                                BacktestEngine.run(
-                                    candlesM15 = calM15,
-                                    candlesH1 = calH1,
-                                    spreadUsd = effectiveSpread,
-                                    slippageUsd = cfg.slippageBufferUsd,
-                                    commissionPerOzUsd = commPerOz,
-                                    basisOffsetUsd = calM15Res.offsetUsd,
-                                    profileLabel = "M15 Legacy 1×",
-                                    useAllEnginesRecap = true,
-                                    costMultiplier = 1.0
-                                ).rows
-                            }.getOrDefault(emptyList())
-                            val r2 = runCatching {
-                                BacktestEngine.run(
-                                    candlesM15 = calM15,
-                                    candlesH1 = calH1,
-                                    spreadUsd = effectiveSpread,
-                                    slippageUsd = cfg.slippageBufferUsd,
-                                    commissionPerOzUsd = commPerOz,
-                                    basisOffsetUsd = calM15Res.offsetUsd,
-                                    profileLabel = "M15 Legacy 2×",
-                                    useAllEnginesRecap = true,
-                                    costMultiplier = 2.0
-                                ).rows
-                            }.getOrDefault(emptyList())
-                            r1 to r2
-                        } else emptyList<BacktestRow>() to emptyList()
-                    }
-                }
-                QuantTournamentEngine.attachSameTimeframeDuels(
-                    baseReport = baseReport,
-                    timeframe = tf,
-                    legacyRows1x = legacy1x,
-                    legacyRows2x = legacy2x
+                    datasetLabel = "Arena ${tf.label} (${arenaCandles.size} bar)"
                 )
             }
             _tournamentReport.value = report
@@ -682,7 +589,7 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val effectiveDisableBe = if (useSelectiveBe) {
-                    preset.disableBeEngines + setOf("PULSE-V V1", "ENTROPY-K V1")
+                    preset.disableBeEngines + setOf("PULSE-V V2", "ENTROPY-K V2")
                 } else {
                     preset.disableBeEngines
                 }
