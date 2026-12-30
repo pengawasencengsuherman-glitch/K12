@@ -16,6 +16,7 @@ import com.example.core.FeedSource
 import com.example.core.GlobalSafetyCheck
 import com.example.core.LiveQuote
 import com.example.core.MarketSession
+import com.example.core.MetaEdgeBacktestEngine
 import com.example.core.MetaEdgeVerdict
 import com.example.core.QuantTournamentEngine
 import com.example.core.TournamentLiveRow
@@ -388,5 +389,50 @@ class MetaEdgeAndSyncAuditTest {
             nowMs
         )
         assertEquals(AuditSeverity.FAIL, badSwapAudit.checks.first { it.id == "cost_risk" }.status)
+    }
+
+    @Test
+    fun metaEdgeBacktestValidatesWarmupAndCostSensitivity() {
+        val shortBars = buildTrendH1(count = 40)
+        val shortReport = MetaEdgeBacktestEngine.run(shortBars)
+        assertEquals("DATA KURANG", shortReport.verdict)
+        assertEquals(0, shortReport.stats1x.trades)
+
+        // Build 260-bar H1 series with smooth multi-day trends so setups trigger realistically
+        val hourMs = 3_600_000L
+        val startTs = 1_730_000_000_000L
+        var price = 2600.0
+        val longBars = List(260) { i ->
+            val phase = (i / 36) % 2
+            val drift = if (phase == 0) 3.4 else -3.1
+            val wiggle = if (i % 7 == 0) -0.9 else 0.35
+            val open = price
+            val close = (open + drift + wiggle).coerceAtLeast(1500.0)
+            val high = maxOf(open, close) + 2.5
+            val low = minOf(open, close) - 1.8
+            price = close
+            Candle(startTs + i * hourMs, open, high, low, close, 1400.0)
+        }
+        val report = MetaEdgeBacktestEngine.run(
+            candlesH1 = longBars,
+            spreadUsd = 0.25,
+            slippageUsd = 0.20,
+            commissionPerOzUsd = 0.07,
+            dailySwapUsdPerOz = 0.08
+        )
+        assertEquals(260, report.barsTotal)
+        assertTrue(report.stats1x.barsEvaluated > 0)
+        assertTrue(report.stats1x.netR.isFinite() && report.stats2x.netR.isFinite())
+        assertTrue(report.stats1x.profitFactor.isFinite() && report.stats2x.profitFactor.isFinite())
+        if (report.stats1x.trades > 0 && report.stats2x.trades > 0) {
+            assertTrue(
+                "2x cost should raise avgCostR (1x=${report.stats1x.avgCostR}, 2x=${report.stats2x.avgCostR})",
+                report.stats2x.avgCostR > report.stats1x.avgCostR
+            )
+        }
+
+        // Swap-free backtest stays clean and finite
+        val swapFree = MetaEdgeBacktestEngine.run(candlesH1 = longBars, dailySwapUsdPerOz = 0.0)
+        assertTrue(swapFree.stats1x.netR.isFinite())
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +65,7 @@ import com.example.ui.components.H1CoreVerdictCard
 import com.example.ui.components.LiveCandlestickChart
 import com.example.ui.components.MetricCell
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SyncAuditCompactBar
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.regimeColor
 import com.example.ui.components.stressTierColor
@@ -207,6 +211,14 @@ fun LiveScreen(
             )
         }
 
+        // 0b. Compact 1-line Validation/Calibration/Sync Audit Bar -> tap opens Engine detail
+        item {
+            SyncAuditCompactBar(
+                audit = snapshot.syncAudit,
+                onClickDetail = onOpenEngineTab
+            )
+        }
+
         // 1. Live Hero Quote Card
         item {
             LiveHeroCard(
@@ -298,34 +310,76 @@ fun LiveScreen(
             }
         }
 
-        // 1b. Compact 1-glance execution summary bar
+        // 1b. Collapsible Secondary Cards (streamlined Live layout for faster decisions)
         item {
-            QuickExecutionSummaryBar(
-                snapshot = snapshot,
-                nowTickMs = nowTickMs,
-                onOpenEngineTab = onOpenEngineTab,
-                onOpenControlTab = onOpenControlTab
-            )
-        }
-
-        // 1c. H1 Core-4 Equal-Status Live Signal Card (with auto-lot & 1-tap copy)
-        item {
-            H1CoreVerdictCard(
-                verdict = snapshot.h1CoreVerdict,
-                brokerPriceOffsetUsd = activePriceOffset,
-                muteM15V1Alerts = config.muteM15V1Alerts,
-                config = config,
-                onClickDetails = onOpenEngineTab
-            )
-        }
-
-        // 1d. 1-Second Simple Action Verdict Card ("AKSI SEKARANG")
-        item {
-            SimpleVerdictCard(
-                state = snapshot.simpleVerdict,
-                basisOffsetUsd = snapshot.basisOffsetUsd,
-                brokerPriceOffsetUsd = activePriceOffset
-            )
+            var showSecondarySignals by rememberSaveable { mutableStateOf(false) }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CarbonSurface,
+                border = BorderStroke(1.dp, HairlineBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { showSecondarySignals = !showSecondarySignals }
+                    .testTag("live_secondary_cards_toggle")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Detail Tambahan · Core-4 & Ringkasan",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Core-4 H1, kartu Aksi Sekarang, dan pintasan status sesi",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showSecondarySignals) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = "Tampilkan atau sembunyikan kartu tambahan Live",
+                            tint = BullionGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    AnimatedVisibility(visible = showSecondarySignals) {
+                        Column(
+                            modifier = Modifier.padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            QuickExecutionSummaryBar(
+                                snapshot = snapshot,
+                                nowTickMs = nowTickMs,
+                                onOpenEngineTab = onOpenEngineTab,
+                                onOpenControlTab = onOpenControlTab
+                            )
+                            H1CoreVerdictCard(
+                                verdict = snapshot.h1CoreVerdict,
+                                brokerPriceOffsetUsd = activePriceOffset,
+                                muteM15V1Alerts = config.muteM15V1Alerts,
+                                config = config,
+                                onClickDetails = onOpenEngineTab
+                            )
+                            SimpleVerdictCard(
+                                state = snapshot.simpleVerdict,
+                                basisOffsetUsd = snapshot.basisOffsetUsd,
+                                brokerPriceOffsetUsd = activePriceOffset
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // 2. Active Signal OR Confluence Guard Card

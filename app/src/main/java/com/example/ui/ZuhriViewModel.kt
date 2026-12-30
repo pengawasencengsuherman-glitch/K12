@@ -124,6 +124,12 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
     private val _isRunningBocpdH2h = MutableStateFlow(false)
     val isRunningBocpdH2h: StateFlow<Boolean> = _isRunningBocpdH2h.asStateFlow()
 
+    private val _metaEdgeBacktestReport = MutableStateFlow<com.example.core.MetaEdgeBacktestReport?>(null)
+    val metaEdgeBacktestReport: StateFlow<com.example.core.MetaEdgeBacktestReport?> = _metaEdgeBacktestReport.asStateFlow()
+
+    private val _isRunningMetaBacktest = MutableStateFlow(false)
+    val isRunningMetaBacktest: StateFlow<Boolean> = _isRunningMetaBacktest.asStateFlow()
+
     private val _tournamentReport = MutableStateFlow<TournamentReport?>(null)
     val tournamentReport: StateFlow<TournamentReport?> = _tournamentReport.asStateFlow()
 
@@ -474,6 +480,36 @@ class ZuhriViewModel(application: Application) : AndroidViewModel(application) {
             }
             _bocpdH2hReport.value = report
             _isRunningBocpdH2h.value = false
+        }
+    }
+
+    fun runMetaEdgeBacktest() {
+        if (_isRunningMetaBacktest.value) return
+        _isRunningMetaBacktest.value = true
+        viewModelScope.launch {
+            val snap = snapshot.value
+            val cfg = config.value
+            val effectiveSpread = (snap.quote?.spreadPrice ?: 0.25) + cfg.brokerSpreadOffsetUsd.coerceAtLeast(0.0)
+            val commPerOz = cfg.commissionRtPerLot / cfg.contractSizeOz.coerceAtLeast(1.0)
+            val swapPerOz = if (cfg.isSwapFree) 0.0 else cfg.dailySwapUsdPerOz
+            val imported = _importedOhlc.value
+            val report = withContext(Dispatchers.Default) {
+                val rawH1 = when {
+                    imported != null && imported.candlesH1.isNotEmpty() -> imported.candlesH1
+                    app.repository.warmupH1Cache.size > snap.candlesH1.size -> app.repository.warmupH1Cache
+                    else -> snap.candlesH1
+                }
+                val calH1 = BasisCalibrator.alignToSpot(rawH1, snap.quote).candles
+                com.example.core.MetaEdgeBacktestEngine.run(
+                    candlesH1 = calH1,
+                    spreadUsd = effectiveSpread,
+                    slippageUsd = cfg.slippageBufferUsd,
+                    commissionPerOzUsd = commPerOz,
+                    dailySwapUsdPerOz = swapPerOz
+                )
+            }
+            _metaEdgeBacktestReport.value = report
+            _isRunningMetaBacktest.value = false
         }
     }
 

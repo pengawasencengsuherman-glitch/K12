@@ -568,6 +568,8 @@ private fun TabContentArea(
         NavTab.ENGINE -> {
             val bocpdH2hReport by viewModel.bocpdH2hReport.collectAsStateWithLifecycle()
             val isRunningBocpdH2h by viewModel.isRunningBocpdH2h.collectAsStateWithLifecycle()
+            val metaEdgeBacktestReport by viewModel.metaEdgeBacktestReport.collectAsStateWithLifecycle()
+            val isRunningMetaBacktest by viewModel.isRunningMetaBacktest.collectAsStateWithLifecycle()
             val tournamentReport by viewModel.tournamentReport.collectAsStateWithLifecycle()
             val selectedTournamentTf by viewModel.selectedTournamentTf.collectAsStateWithLifecycle()
             val isRunningTournament by viewModel.isRunningTournament.collectAsStateWithLifecycle()
@@ -584,7 +586,10 @@ private fun TabContentArea(
                 onRunTournament = viewModel::runQuantTournament,
                 onToggleTournamentAutoElim = viewModel::setTournamentAutoElim,
                 onResetTournament = viewModel::resetTournamentState,
-                brokerPriceOffsetUsd = config.brokerPriceOffsetUsd
+                brokerPriceOffsetUsd = config.brokerPriceOffsetUsd,
+                metaEdgeBacktestReport = metaEdgeBacktestReport,
+                isRunningMetaBacktest = isRunningMetaBacktest,
+                onRunMetaEdgeBacktest = viewModel::runMetaEdgeBacktest
             )
         }
         NavTab.CALC -> {

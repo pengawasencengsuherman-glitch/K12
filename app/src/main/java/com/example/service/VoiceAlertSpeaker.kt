@@ -147,6 +147,12 @@ class VoiceAlertSpeaker(private val context: Context) : TextToSpeech.OnInitListe
         enqueueSpeech(idText, enText, "zuhri_regime_shift", flush = false)
     }
 
+    fun speakMetaEdgeStrong(directionWord: String, edgeScore: Int, confidencePct: Int) {
+        val idText = "Perhatian. Sinyal kuat AURA XAU Meta Edge searah $directionWord. Skor $edgeScore dengan keyakinan $confidencePct persen. Patuhi stop loss."
+        val enText = "Attention. Strong AURA XAU Meta Edge $directionWord signal. Edge $edgeScore with $confidencePct percent confidence. Follow stop loss."
+        enqueueSpeech(idText, enText, "zuhri_meta_strong", flush = false)
+    }
+
     @Synchronized
     private fun enqueueSpeech(idText: String, enText: String, utteranceId: String, flush: Boolean = false) {
         ensureInitialized()

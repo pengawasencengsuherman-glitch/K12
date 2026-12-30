@@ -52,11 +52,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import com.example.core.ApexDirection
 import com.example.core.ApkAuditGrade
 import com.example.core.ApkSyncAudit
 import com.example.core.AuditSeverity
 import com.example.core.AurumMetaSignal
+import com.example.core.MetaEdgeBacktestReport
+import com.example.core.MetaEdgeBacktestStats
 import com.example.core.MetaEdgeVerdict
 import com.example.core.SyncAuditCheck
 import com.example.ui.theme.AmberDim
@@ -546,5 +555,248 @@ private fun AuditCheckTile(check: SyncAuditCheck, modifier: Modifier = Modifier)
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+fun SyncAuditCompactBar(
+    audit: ApkSyncAudit,
+    onClickDetail: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val gradeColor = when (audit.grade) {
+        ApkAuditGrade.READY -> EmeraldBuy
+        ApkAuditGrade.CAUTION -> BullionGold
+        ApkAuditGrade.HOLD -> CrimsonSell
+    }
+    val gradeBg = when (audit.grade) {
+        ApkAuditGrade.READY -> EmeraldDim
+        ApkAuditGrade.CAUTION -> AmberDim
+        ApkAuditGrade.HOLD -> CrimsonDim
+    }
+    val issueCount = audit.checks.count { it.status != AuditSeverity.PASS }
+    val statusNote = when {
+        audit.checks.isEmpty() -> "Audit sinkronisasi sedang memuat..."
+        issueCount == 0 -> "${audit.checks.size}/${audit.checks.size} cek valid"
+        else -> "$issueCount catatan · tap detail"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = gradeBg.copy(alpha = 0.52f),
+        border = BorderStroke(1.dp, gradeColor.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClickDetail() }
+            .testTag("sync_audit_compact_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VerifiedUser,
+                contentDescription = "Status audit sinkronisasi",
+                tint = gradeColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "Audit ${audit.healthScore}/100 · ${audit.grade.label}",
+                fontFamily = MonoFont,
+                style = MaterialTheme.typography.labelMedium,
+                color = gradeColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = statusNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Detail",
+                style = MaterialTheme.typography.labelSmall,
+                color = BullionGold,
+                fontWeight = FontWeight.Bold
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "Buka detail audit di tab Engine",
+                tint = BullionGold,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun MetaEdgeBacktestCard(
+    report: MetaEdgeBacktestReport?,
+    isRunning: Boolean,
+    onRunBacktest: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val verdictColor = when (report?.verdict) {
+        "TERBUKTI" -> EmeraldBuy
+        "MARGINAL" -> BullionGold
+        "BELUM TERBUKTI" -> CrimsonSell
+        else -> SlateMuted
+    }
+    TerminalCard(
+        contentPadding = 14,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("meta_edge_backtest_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Assessment,
+                        contentDescription = "Backtest AURA-XAU Meta-Edge",
+                        tint = BullionGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Backtest Walk-Forward · Meta-Edge",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = InkPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = report?.datasetLabel ?: "Uji kausal H1 (biaya 1× vs 2× · TP1 BE + swap)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (report != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ElevatedGraphite,
+                        border = BorderStroke(1.dp, verdictColor.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = report.verdict,
+                            fontFamily = MonoFont,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = verdictColor,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (report != null && report.stats1x.trades > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetaBtColumn(title = "Biaya 1× (Real)", stats = report.stats1x, modifier = Modifier.weight(1f))
+                    MetaBtColumn(title = "Biaya 2× (Stres)", stats = report.stats2x, modifier = Modifier.weight(1f))
+                }
+                Text(
+                    text = report.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+            } else if (report != null) {
+                Text(
+                    text = report.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+            }
+
+            OutlinedButton(
+                onClick = onRunBacktest,
+                enabled = !isRunning,
+                border = BorderStroke(1.dp, BullionGold.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BullionGold),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("run_meta_edge_backtest_button")
+            ) {
+                if (isRunning) {
+                    CircularProgressIndicator(
+                        color = BullionGold,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Menghitung Walk-Forward H1...", style = MaterialTheme.typography.labelMedium)
+                } else {
+                    Text(
+                        text = if (report == null) "Jalankan Backtest H1 (1× & 2× Biaya)" else "Hitung Ulang Backtest H1",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaBtColumn(title: String, stats: MetaEdgeBacktestStats, modifier: Modifier = Modifier) {
+    val netColor = if (stats.netR > 0.0) EmeraldBuy else if (stats.netR < 0.0) CrimsonSell else InkPrimary
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = ElevatedGraphite,
+        border = BorderStroke(1.dp, HairlineBorder),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(text = title, style = MaterialTheme.typography.labelSmall, color = BullionGold, fontWeight = FontWeight.Bold)
+            MetaBtRow("Trade", "${stats.trades} (${stats.wins}W/${stats.losses}L)", InkPrimary)
+            MetaBtRow("Win Rate", String.format(Locale.US, "%.1f%%", stats.winRatePct), InkPrimary)
+            MetaBtRow("Net R", String.format(Locale.US, "%+.2fR", stats.netR), netColor)
+            MetaBtRow("Profit Factor", String.format(Locale.US, "%.2f", stats.profitFactor), netColor)
+            MetaBtRow("Max DD", String.format(Locale.US, "-%.2fR", stats.maxDrawdownR), InkSecondary)
+            MetaBtRow("Avg Cost", String.format(Locale.US, "%.2fR", stats.avgCostR), InkTertiary)
+        }
+    }
+}
+
+@Composable
+private fun MetaBtRow(label: String, value: String, valueColor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = InkTertiary)
+        Text(
+            text = value,
+            fontFamily = MonoFont,
+            style = MaterialTheme.typography.labelSmall,
+            color = valueColor,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

@@ -13,9 +13,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.core.AurumMetaSignal
 import com.example.core.ChallengerSignal
 import com.example.core.DualEngineComparison
 import com.example.core.EngineSnapshot
+import com.example.core.MetaEdgeVerdict
 import com.example.core.SignalDirection
 import com.example.core.TradingSignal
 import java.util.Locale
@@ -366,6 +368,45 @@ class SignalNotifier(private val context: Context) {
 
     fun speakRegimeShift(fromLabel: String, toLabel: String) {
         voiceSpeaker.speakRegimeShift(fromLabel, toLabel)
+    }
+
+    fun notifyMetaEdgeStrong(meta: AurumMetaSignal, brokerOffsetUsd: Double) {
+        if (!canPostNotifications()) return
+        val isStrong = meta.verdict == MetaEdgeVerdict.STRONG_BUY || meta.verdict == MetaEdgeVerdict.STRONG_SELL
+        if (!isStrong) return
+        val off = if (brokerOffsetUsd.isFinite()) brokerOffsetUsd.coerceIn(-5.0, 5.0) else 0.0
+        val title = "${meta.verdict.label} · Edge ${if (meta.edgeScore >= 0) "+" else ""}${meta.edgeScore} (${meta.confidencePct}%)"
+        val body = String.format(
+            Locale.US,
+            "Entry %.2f | SL %.2f | TP1 %.2f | Net %.2fR",
+            meta.entryPrice + off,
+            meta.stopLoss + off,
+            meta.tp1Price + off,
+            meta.netRr1x
+        )
+        val detail = "$body\nTP2: ${String.format(Locale.US, "%.2f", meta.tp2Price + off)} · ${meta.alignedFamilies}/${meta.totalFamilies} keluarga selaras\nBatal: ${meta.formattedInvalidationNote(off)}"
+        val notif = NotificationCompat.Builder(context, CHANNEL_CONFLUENCE)
+            .setSmallIcon(R.drawable.ic_stat_gold)
+            .setColor(0xFFE5B54D.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVibrate(longArrayOf(0, 220, 120, 220, 120, 400))
+            .setAutoCancel(true)
+            .setContentIntent(launchPendingIntent())
+            .build()
+        safeNotify(nextNotifId(), notif)
+    }
+
+    fun speakMetaEdgeStrong(meta: AurumMetaSignal) {
+        val dirWord = when (meta.verdict) {
+            MetaEdgeVerdict.STRONG_BUY -> "BUY"
+            MetaEdgeVerdict.STRONG_SELL -> "SELL"
+            else -> return
+        }
+        voiceSpeaker.speakMetaEdgeStrong(dirWord, meta.edgeScore, meta.confidencePct)
     }
 
     fun shutdown() {

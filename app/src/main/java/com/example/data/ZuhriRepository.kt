@@ -143,6 +143,9 @@ class ZuhriRepository(
     private var lastSourceSwitchNote: String? = null
     private val researchShadowState = ZuhriShadowCoordinator.ResearchShadowState()
     private var lastNotifiedResearchKey: String? = null
+    private var lastNotifiedMetaStrongKey: String? = null
+    private var lastMetaStrongAlertAtMs: Long = 0L
+    private var lastMetaStrongDir: com.example.core.ApexDirection? = null
     private var lastEngineEvalBasisOffset = 0.0
     private var lastEngineEvalMacroTs = 0L
     @Volatile
@@ -1483,6 +1486,32 @@ class ZuhriRepository(
             )
             val updated = withMeta.copy(syncAudit = syncAudit)
             _snapshot.value = updated
+
+            // STRONG-only AURA-XAU Meta-Edge notification & voice alert (once per H1 bar, 30-min same-dir cooldown)
+            val isMetaStrong = metaEdge.ready && (
+                metaEdge.verdict == com.example.core.MetaEdgeVerdict.STRONG_BUY ||
+                    metaEdge.verdict == com.example.core.MetaEdgeVerdict.STRONG_SELL
+                )
+            if (isMetaStrong && globalSafety.isSafeForConfluenceAlert && activeRegime != MarketRegime.TRANSITION) {
+                val metaKey = "${metaEdge.timestampMs}:${metaEdge.verdict.name}"
+                val metaCooldownOk = metaEdge.direction != lastMetaStrongDir || (nowMs - lastMetaStrongAlertAtMs) >= 30L * 60_000L
+                if (metaKey != lastNotifiedMetaStrongKey && metaCooldownOk) {
+                    lastNotifiedMetaStrongKey = metaKey
+                    lastMetaStrongAlertAtMs = nowMs
+                    lastMetaStrongDir = metaEdge.direction
+                    logAudit(
+                        "META_EDGE",
+                        metaEdge.verdict.label,
+                        "Edge ${metaEdge.edgeScore} · Conf ${metaEdge.confidencePct}% · ${metaEdge.alignedFamilies}/${metaEdge.totalFamilies} kel · ${metaEdge.rationale}"
+                    )
+                    if (config.notifyOnSignal) {
+                        notifier.notifyMetaEdgeStrong(metaEdge, config.brokerPriceOffsetUsd)
+                    }
+                    if (config.voiceAlertOnConfluence && !isQuietNow) {
+                        notifier.speakMetaEdgeStrong(metaEdge)
+                    }
+                }
+            }
 
             // Real-time +1.0R BE / TP1 / SL milestone alert (fresh quote only; respects Quiet Hours for voice!)
             if (handleActiveSignalMilestoneAlerts(activeSig, effectiveQuote, staleSec, maxStaleAllowedSec, config, isQuietNow)) {

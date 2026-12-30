@@ -41,12 +41,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.BocpdHeadToHeadReport
 import com.example.core.EngineSnapshot
+import com.example.core.MetaEdgeBacktestReport
 import com.example.core.TournamentReport
 import com.example.core.TournamentTimeframe
 import com.example.core.ZfCoreEngine
 import com.example.ui.components.ApkSyncAuditCard
 import com.example.ui.components.AurumMetaCockpitCard
 import com.example.ui.components.H1CoreVerdictCard
+import com.example.ui.components.MetaEdgeBacktestCard
 import com.example.ui.components.MetricCell
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TerminalCard
@@ -93,7 +95,10 @@ fun EngineScreen(
     onRunTournament: () -> Unit = {},
     onToggleTournamentAutoElim: (Boolean) -> Unit = {},
     onResetTournament: () -> Unit = {},
-    brokerPriceOffsetUsd: Double = 0.0
+    brokerPriceOffsetUsd: Double = 0.0,
+    metaEdgeBacktestReport: MetaEdgeBacktestReport? = null,
+    isRunningMetaBacktest: Boolean = false,
+    onRunMetaEdgeBacktest: () -> Unit = {}
 ) {
     var activeSubTab by rememberSaveable { mutableStateOf(EngineSubTab.CORE4) }
     var showTechnicalDetails by rememberSaveable { mutableStateOf(false) }
@@ -163,6 +168,13 @@ fun EngineScreen(
                         AurumMetaCockpitCard(
                             meta = snapshot.metaEdge,
                             brokerPriceOffsetUsd = brokerPriceOffsetUsd
+                        )
+                    }
+                    item {
+                        MetaEdgeBacktestCard(
+                            report = metaEdgeBacktestReport,
+                            isRunning = isRunningMetaBacktest,
+                            onRunBacktest = onRunMetaEdgeBacktest
                         )
                     }
                     item {
