@@ -146,6 +146,7 @@ class ZuhriRepository(
     private var lastNotifiedMetaStrongKey: String? = null
     private var lastMetaStrongAlertAtMs: Long = 0L
     private var lastMetaStrongDir: com.example.core.ApexDirection? = null
+    private val deviationTracker = com.example.core.OrthogonalDeviationTracker()
     private var lastEngineEvalBasisOffset = 0.0
     private var lastEngineEvalMacroTs = 0L
     @Volatile
@@ -1478,14 +1479,33 @@ class ZuhriRepository(
             val withMeta = withMetaDraft.copy(
                 simpleVerdict = BasisCalibrator.buildSimpleVerdict(withMetaDraft, config)
             )
+            val adaptiveMults = AdaptiveWeightTracker.multipliers(blendedWeightStats)
             val syncAudit = com.example.core.ApkSyncAuditEngine.verify(
                 snapshot = withMeta,
                 config = config,
-                adaptiveMultipliers = AdaptiveWeightTracker.multipliers(blendedWeightStats),
+                adaptiveMultipliers = adaptiveMults,
                 nowMs = nowMs
             )
-            val updated = withMeta.copy(syncAudit = syncAudit)
+            val devResult = deviationTracker.recordAndEvaluate(
+                tournamentSignals = tournamentSignals,
+                orthogonalV2Signals = v2Signals,
+                academicV3Signals = v3Signals,
+                metaEdge = metaEdge,
+                soloStats = soloEngineStats,
+                adaptiveMultipliers = adaptiveMults,
+                barTimestampMs = closedH1.lastOrNull()?.timestampMs ?: closedM15.lastOrNull()?.timestampMs ?: nowMs,
+                nowMs = nowMs
+            )
+            val updated = withMeta.copy(
+                syncAudit = syncAudit,
+                orthogonalTelemetry = devResult.snapshot
+            )
             _snapshot.value = updated
+
+            // Persist real-time orthogonal deviation auto-audit events (cooldown-gated, zero DB bloat)
+            for (ev in devResult.newAuditEvents.take(4)) {
+                logAudit(ev.level, ev.title, ev.detail)
+            }
 
             // STRONG-only AURA-XAU Meta-Edge notification & voice alert (once per H1 bar, 30-min same-dir cooldown)
             val isMetaStrong = metaEdge.ready && (

@@ -50,6 +50,8 @@ import com.example.ui.components.AurumMetaCockpitCard
 import com.example.ui.components.H1CoreVerdictCard
 import com.example.ui.components.MetaEdgeBacktestCard
 import com.example.ui.components.MetricCell
+import com.example.ui.components.OrthogonalDeviationCard
+import com.example.ui.components.OrthogonalDeviationSummaryBar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.regimeColor
@@ -165,6 +167,12 @@ fun EngineScreen(
                         ApkSyncAuditCard(audit = snapshot.syncAudit)
                     }
                     item {
+                        OrthogonalDeviationSummaryBar(
+                            telemetry = snapshot.orthogonalTelemetry,
+                            onClickOpen = { activeSubTab = EngineSubTab.ORTHOGONAL }
+                        )
+                    }
+                    item {
                         AurumMetaCockpitCard(
                             meta = snapshot.metaEdge,
                             brokerPriceOffsetUsd = brokerPriceOffsetUsd
@@ -277,6 +285,9 @@ fun EngineScreen(
                 }
 
                 EngineSubTab.ORTHOGONAL -> {
+                    item {
+                        OrthogonalDeviationCard(telemetry = snapshot.orthogonalTelemetry)
+                    }
                     item { HakimShadowPanel(snapshot) }
                     item {
                         OrthogonalChallengersListCard(
